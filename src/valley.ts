@@ -3,18 +3,9 @@ import {region,dist} from './frontier'
 import type {Village} from './village'
 import {hashSeed,SeededRng} from './rng'
 
-export const valleyKinds=['granary','cistern','clinic','guard','garden','market','lodge','mill'] as const
-export type ValleyKind=typeof valleyKinds[number]
-export const valleyNames:Record<ValleyKind,string>={
-  granary:'丰穗粮仓',cistern:'山泉水池',clinic:'山草药舍',guard:'瞭望哨塔',
-  garden:'四季菜圃',market:'溪岸集市',lodge:'松间客舍',mill:'河谷磨坊'
-}
-export const valleyEffects:Record<ValleyKind,string>={
-  granary:'扩大粮食储备，给丰收留出余地',cistern:'扩充水仓，结算时补充清水',
-  clinic:'养伤疗病，缓和不满',guard:'让村民受训值守，抵御劫掠',
-  garden:'结算时向村里供应果蔬',market:'用富余物资换回短缺的口粮或饮水',
-  lodge:'村民休养时恢复更多健康',mill:'加工谷物，增加每批口粮'
-}
+import {valleyNames,type ValleyKind} from './facilities'
+export {valleyKinds,valleyNames,valleyEffects,type ValleyKind} from './facilities'
+
 const sites=[
   ['松风坡','guard lodge clinic granary'],['青麦台','granary mill garden lodge'],['浅水湾','cistern market mill garden'],
   ['白鹭滩','market cistern garden clinic'],['桦林岗','guard clinic granary lodge'],['望月岭','lodge guard clinic garden'],
@@ -33,7 +24,7 @@ export const wishes=[
   {label:'安居',kinds:['lodge','clinic','guard']}
 ] as const
 export function suggest(v:Village,index:number){
-  if(!Number.isInteger(index)||!wishes[index]||v.valley.lots.length>=valleyPlots.length)return false
+  if(!Number.isInteger(index)||!wishes[index])return false
   v.valley.wish=index
   return true
 }
@@ -125,7 +116,7 @@ export function grantValley(v:Village){
     const current=state.lots.find(l=>l.plot===plot)
     lot=current??{plot,kind,reason,variant:rand.int(0,3),stage:0,worker:'',at:0,tier:0,turn:0}
     if(!current){
-      if(!reserved||state.lots.length===valleyPlots.length-1)state.wish=0
+      if(!reserved)state.wish=0
       state.lots.push(lot)
     }
     lot.stage++

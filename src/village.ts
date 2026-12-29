@@ -1,4 +1,5 @@
 import {newFrontier,validFrontier} from './frontier'
+import {newExpansion,validExpansion} from './expansion'
 import {newDistricts,validDistricts,stepDistricts} from './districts'
 import {newLife,validLife,arrived,condition,departures,provision} from './livelihood'
 import {newValley,validValley} from './valley'
@@ -86,6 +87,7 @@ export class Village{
   watch=newWatch()
   frontier=newFrontier()
   districts=newDistricts()
+  expansion=newExpansion()
   valley:ReturnType<typeof newValley>
   work:'idle'|'requested'|'working'='idle'
   get level(){return this.built.length}
@@ -347,7 +349,7 @@ export class Village{
       sim.life=newLife()
       for(const w of sim.team)arrived(sim,w)
     }
-    if(!validValley(sim)||!validFrontier(sim)||!validLife(sim,sim.residents)||!validWatch(sim)||!validDistricts(sim))throw Error('Invalid village household')
+    if(!validValley(sim)||!validFrontier(sim)||!validExpansion(sim)||!validLife(sim,sim.residents)||!validWatch(sim)||!validDistricts(sim))throw Error('Invalid village household')
     if(!data.order.includes(4)||data.order.some(i=>i!==4&&!sim.has(posts[i]!))||
        !validShipping(sim)||!validCooperation(sim)||!validRenewal(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
        ![sim.alarms,sim.wood,sim.hay,sim.permitsUsed,...sim.readyAt,...Object.keys(newPantry()).map(k=>sim.pantry[k as keyof typeof sim.pantry])]

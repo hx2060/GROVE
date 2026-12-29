@@ -1,3 +1,4 @@
+import {observeExpansion,settleExpansion} from './expansion'
 import {explore} from './frontier'
 import {grantValley} from './valley'
 import {settleNeeds} from './livelihood'
@@ -102,7 +103,9 @@ export class Journal {
       v.frontier.streak=0
       if(result==='失约')this.misses++
     }
+    const needs=observeExpansion(v)
     settleNeeds(v,result)
+    settleExpansion(v,result,needs)
     c.result=result
     this.roll(today)
     return true

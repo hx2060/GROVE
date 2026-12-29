@@ -1,12 +1,10 @@
 import {settleDistricts} from './districts'
-import type {ValleyKind} from './valley'
 import type {Village,Worker} from './village'
 import type {Result} from './journal'
 
-export const items=['grain','fish','fruit','water'] as const
-export type Item=typeof items[number]
-type Pantry=Record<Item,number>
-const stores=(initial=0):Pantry=>({grain:initial,fish:0,fruit:0,water:initial})
+import {items,stores,annexCount,valleyCount,foodBacklog,deposit,withdraw,quantity,supplies} from './inventory'
+export {items,type Item,annexCount,valleyCount,foodBacklog,deposit,withdraw,supplies} from './inventory'
+
 const fresh=()=>({
   hunger:0,thirst:0,health:100,discontent:0,warning:false,pending:false,
   away:0,recovery:0
@@ -23,28 +21,6 @@ export function condition(v:Village,w:Worker){
 export function arrived(v:Village,w:Worker){
   v.life.people[w.name]??=fresh()
 }
-export const valleyCount=(v:Village,kind:ValleyKind)=>v.valley.lots.reduce((sum,l)=>sum+Number(l.stage===4&&l.kind===kind),0)
-const capacity=(n:number)=>n===0?36:60+12*(n-1)
-export function supplies(v:Village){
-  const {grain,fruit,fish,water}=v.life.stock
-  return {food:grain+fruit+fish,water,foodCap:capacity(valleyCount(v,'granary')),waterCap:capacity(valleyCount(v,'cistern'))}
-}
-const quantity=(n:number)=>Number.isSafeInteger(n)&&n>=0
-export function deposit(v:Village,item:Item,n:number){
-  if(!quantity(n))return 0
-  const {food,water,foodCap,waterCap}=supplies(v)
-  const accepted=Math.min(n,Math.max(0,item==='water'?waterCap-water:foodCap-food))
-  v.life.stock[item]+=accepted
-  v.life.incoming[item]+=accepted
-  return accepted
-}
-export function withdraw(v:Village,item:Item,n:number){
-  if(!quantity(n))return 0
-  const used=Math.min(n,v.life.stock[item])
-  v.life.stock[item]-=used
-  v.life.outgoing[item]+=used
-  return used
-}
 function notice(v:Village,line:string){
   v.life.events.unshift('第'+v.life.day+'日 · '+line)
   v.life.events.length=Math.min(v.life.events.length,12)
@@ -59,6 +35,18 @@ export function provision(v:Village,kind:'store'|'land'|'fill'|'orchard'){
 }
 function eat(v:Village){
   return withdraw(v,'fish',1)||withdraw(v,'fruit',1)||withdraw(v,'grain',1)
+}
+// Each new market may trade once after meals. Keep two days' rations
+// first, and open the stalls only when a food route has goods to unload.
+function tradeSurplus(v:Village){
+  const markets=annexCount(v,'market')
+  if(!markets||!foodBacklog(v))return
+  const n=v.team.length,spare=supplies(v).food-2*n
+  const trades=Math.min(markets,Math.floor(spare/2),n-v.pantry.tools)
+  if(trades<=0)return
+  for(let i=0;i<2*trades;i++)eat(v)
+  v.pantry.tools+=trades
+  notice(v,'溪岸集市用 '+2*trades+' 份余粮换回 '+trades+' 件工具')
 }
 function provisionDay(v:Village){
   const mouths=v.team.length
@@ -153,6 +141,7 @@ export function settleNeeds(v:Village,result:Result){
     if(p.warning&&!warned)notice(v,w.name+'不满达到 '+p.discontent+'，需要尽快补给。')
     if(warned&&p.discontent>=85&&shortage&&canLeave(v,w))leaving.push(w)
   }
+  tradeSurplus(v)
   recover(v)
   const out=Object.values(life.people).filter(p=>p.pending||p.away).length
   if(out<2&&!v.team.some(w=>condition(v,w).pending)){

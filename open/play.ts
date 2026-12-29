@@ -1,6 +1,8 @@
-import {region,nextStation,outposts,lands,yields,steps,stage,settlements,giftTier,streakGifts,streakDays,type XY} from '../src/frontier'
+import {region,nextStation,outposts,lands,yields,steps,stage,settlements,isPost,giftTier,streakGifts,streakDays,type XY} from '../src/frontier'
 import {corridor} from '../src/corridors'
 import {districtView} from '../src/districts'
+import {expansionStatus} from '../src/expansion'
+import {streets} from '../src/streets'
 import {Village} from '../src/village'
 import {Rewards,samples} from '../src/calendar'
 import {Journal,resumeEarned,type Result} from '../src/journal'
@@ -21,12 +23,11 @@ function add<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,tex
 
 const params=new URLSearchParams(location.search)
 const seed=Number(params.get('seed')??61)>>>0
-const start=Math.min(55,Number(params.get('days'))>>>0)
+const start=Math.min(220,Number(params.get('days'))>>>0)
 const v=new Village(0,seed)
 const book=new Journal(),rewards=new Rewards()
 let selected=0
 const notes:string[]=[]
-const stops=['沿途空地','驿站','旅店','小聚落']
 function chooseWeather(){
   v.climate=samples[(v.life.day+seed)%samples.length]
 }
@@ -48,7 +49,11 @@ function settle(result:Result){
   }
   const lot=v.valley.lots.find(p=>p.plot===v.valley.latest)
   let text=''
-  if(result==='完成'&&lot){
+  const extension=v.expansion.lots.at(-1)
+  if(result==='完成'&&extension&&extension.turn===v.frontier.grants){
+    text='主村拓街 · '+valleyNames[extension.kind]+' · '+valleyStages[extension.phase-1]
+    if(extension.phase===1)text+='。'+extension.reason
+  }else if(result==='完成'&&lot){
     selected=lot.plot
     const action=lot.tier?'布置第 '+lot.tier+' 季花灯':valleyStages[lot.stage-1]
     text=lot.worker+'在'+valleyPlots[lot.plot].name+'推进'+valleyNames[lot.kind]+' · '+action
@@ -59,7 +64,7 @@ function settle(result:Result){
     text+='　'+outposts[post]+' · '+steps[stage(v,post)-1]
   }
   for(const [i,d] of v.districts.entries()){
-    if(d.hamlet>stopsBefore[i])text+='　通往'+outposts[i]+'的路边建起了'+stops[d.hamlet]
+    if(d.hamlet>stopsBefore[i])text+='　通往'+outposts[i]+'的路边建起了'+districtView(v,i).stopName
   }
   if(giftTier(v)>tier)text+='　连续达标的礼物 · '+streakGifts[tier]
   notes.unshift('第 '+day+' 天 · '+result+'　'+text)
@@ -106,7 +111,7 @@ function redrawLots(){
   }
   el('auto').hidden=!picked
   show('next',next?(picked?'你的优先项':'村民首选')+' · '+valleyPlots[next.plot].name+' / '+valleyNames[next.kind]+
-    ' / '+valleyStages[next.stage]+'。'+next.reason+'。':'共建地块已建满。每次达标可为村中一处新添花灯。')
+    ' / '+valleyStages[next.stage]+'。'+next.reason+'。':'拓街 · '+expansionStatus(v)+'。村民按近期供需选址，每次达标推进一道工序。')
 }
 function row(body:HTMLElement,values:(string|number)[]){
   const item=add(body,'tr')
@@ -161,7 +166,7 @@ const camera=(center:XY,span:number)=>{
   return {scale,left,top,X,Y}
 }
 const overview=camera({x:g.width/2,y:g.height/2},Math.max(g.width,g.height))
-const village=camera(g.center,930)
+let village=camera(g.center,930),framed=0
 let closeView=false
 
 // Sample only the pixels needed by this view. No full-world texture or sprites.
@@ -180,6 +185,18 @@ function terrain(view:typeof overview){
 }
 const base=terrain(overview)
 let detail:ImageData|undefined
+// Keep the full village legible as the outermost occupied cells change.
+function fitVillage(){
+  if(framed===v.expansion.lots.length)return
+  const all=[...g.lots,...v.expansion.lots]
+  const xs=all.map(p=>p.x),ys=all.map(p=>p.y)
+  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
+  const span=Math.max(930,right-left+184,(bottom-top+184)*map.width/map.height)
+  village=camera({x:(left+right)/2,y:(top+bottom)/2},span)
+  framed=v.expansion.lots.length
+  detail=undefined
+}
+const tileSize=()=>Math.min(28,Math.floor(village.scale*47))
 const pins=g.stations.map((s,i)=>({
   x:Math.min(map.width-46,Math.max(46,overview.X(s))),y:overview.Y(s),i
 }))
@@ -196,7 +213,8 @@ map.onclick=e=>{
   const area=map.getBoundingClientRect()
   const x=(e.clientX-area.left)/area.width*map.width,y=(e.clientY-area.top)/area.height*map.height
   if(closeView){
-    const p=g.lots.slice(plots.length).findIndex(l=>Math.abs(village.X(l)-x)<30&&Math.abs(village.Y(l)-y)<30)
+    const half=tileSize()
+    const p=g.lots.slice(plots.length).findIndex(l=>Math.abs(village.X(l)-x)<=half&&Math.abs(village.Y(l)-y)<=half)
     if(p!==-1){selected=p;redrawLots();drawMap()}
     return
   }
@@ -205,10 +223,11 @@ map.onclick=e=>{
   else if(Math.abs(x-overview.X(g.center))<76&&Math.abs(y-overview.Y(g.center))<64)el('zoom').click()
 }
 function drawMap(){
+  if(closeView)fitVillage()
   const view=closeView?village:overview
   const {X,Y}=view
   c.putImageData(closeView?(detail??=terrain(village)):base,0,0)
-  const next=nextStation(v),lots=settlements(v,g).filter(l=>l.id<g.lots.length)
+  const next=nextStation(v),lots=settlements(v,g).filter(l=>!isPost(l.id))
   function pin(p:XY,size:number,color:string){
     c.fillStyle='#203f35';c.fillRect(X(p)-size-2,Y(p)-size-2,2*size+4,2*size+4)
     c.fillStyle=color;c.fillRect(X(p)-size,Y(p)-size,2*size,2*size)
@@ -218,21 +237,18 @@ function drawMap(){
     for(const p of points)c.lineTo(X(p),Y(p))
     c.strokeStyle=color;c.lineWidth=width;c.stroke()
   }
-  // Connect each bank to the common street. The back row shares the front
-  // row's lane, so roads cannot run lengthwise through occupied house lots.
-  const lane=(x:number,row=0)=>({x,y:g.lane(row,x)})
-  const square=lane(g.hub.x)
-  const street=(points:XY[])=>path([...points,square,g.hub],'#edd18b',closeView?8:2)
-  for(const l of lots){
-    if(l.id<0||l.phase<2)continue
-    const site=g.lots[l.id],row=Math.min(site.row,1)
-    const junction=site.col>=2?g.column(2)+g.side*53:g.hub.x-g.side*53
-    street(row?[l,lane(l.x,row),lane(junction,row),lane(junction)]:[l,lane(l.x)])
+  const plan=streets(g,v,lots)
+  for(const r of plan.roads){
+    path(r.points,r.material==='earth'?'#eed08b':'#fff3d2',Math.max(1.5,r.width*view.scale))
+  }
+  for(const court of plan.courts){
+    const width=court.w*view.scale,height=court.h*view.scale
+    c.fillStyle=court.stone?'#e5ceb3':'#fff3d2'
+    c.fillRect(X(court)-width/2,Y(court)-height/2,width,height)
   }
   for(const [i,route] of routes.entries()){
     const phase=stage(v,i)
     if(phase<2)continue
-    street([route.end,lane(route.end.x)])
     const line=phase===2?route.points.slice(Math.floor(route.points.length*.56)):route.points
     path(line,i===3?'#463d41':'#946c45',closeView?10:5)
     if(i===3)c.setLineDash([2,4])
@@ -245,24 +261,26 @@ function drawMap(){
     }
     if(d.moving||d.waiting)pin(route.at(d.progress),closeView?7:4,d.cargo?'#ffdb32':'#d8ebe3')
   }
-  c.textAlign='center';c.font='bold 15px sans-serif'
+  const half=tileSize()
+  c.textAlign='center';c.font='bold '+Math.min(15,Math.max(10,Math.floor(half*.6)))+'px sans-serif'
   if(closeView){
     for(const [i,l] of g.lots.slice(plots.length).entries()){
       const x=X(l),y=Y(l)
       c.strokeStyle=selected===i?'#90411c':'#e4edb0'
       c.lineWidth=selected===i?4:1
-      c.strokeRect(x-28,y-27,56,54)
+      c.strokeRect(x-half,y-half,2*half,2*half)
       if(lots.some(n=>n.id===i+plots.length))continue
-      c.fillStyle='#244735';c.fillText(valleyPlots[i].name,x,y+6)
+      c.fillStyle='#244735';c.fillText(valleyPlots[i].name,x,y+6,2*half)
     }
   }
   const tier=giftTier(v)
   for(const l of lots){
-    pin(l,closeView?11:3,l.id===-1?'#f1773b':l.phase===4?'#fffbe9':'#efc748')
+    pin(l,closeView?Math.floor(half*.4):3,l.id===-1?'#f1773b':l.phase===4?'#fffbe9':'#efc748')
     if(closeView){
       const label=l.id===-1&&tier?streakGifts[tier-1]:l.name
-      c.fillStyle='#214836';c.fillRect(X(l)-29,Y(l)+9,58,18)
-      c.fillStyle='#fff8df';c.fillText(label,X(l),Y(l)+23,56)
+      const h=Math.min(18,half)
+      c.fillStyle='#214836';c.fillRect(X(l)-half,Y(l)+half-h,2*half,h)
+      c.fillStyle='#fff8df';c.fillText(label,X(l),Y(l)+half-3,2*half-2)
     }
   }
   const target=v.frontier.target
@@ -278,7 +296,7 @@ function drawMap(){
   show('zoom',closeView?'返回全境':'看主村')
   map.setAttribute('aria-label',closeView?'主村地块示意图':'全境与四条货运路线示意图')
   show('mapnote',closeView?'橙色是村心，金色是工地，白色已落成。点选框内地块查看共建方案。':
-    '点击中央营地放大主村，点击据点设置偏好。沿途粉色是驿站，黄色是载货车，浅色是返程车。')
+    '点击中央营地放大主村，点击据点设置偏好。沿途粉色是卫星聚落，黄色是载货车，浅色是返程车。')
   const choice=target<0?'村民自主安排':'偏好'+outposts[target]+(next!==target?'，村民暂时另有安排':'')
   show('cause',next<0?'四处据点均已开通，货运仍会带动沿途发展。':choice+' · 预计再达标 '+(3-v.frontier.grants%3)+' 次推进'+outposts[next]+'。')
   el('unpin').hidden=target<0
@@ -292,13 +310,13 @@ function drawMap(){
     const status=d.waiting?'满仓待卸':d.returning?'空车返程':d.moving?'送往主村':'等候装车'
     const routeInfo=d.waiting?d.reason:status+'　'+d.reason
     add(button,'span',n===4?d.name+' · '+routeInfo:'下一步 · '+steps[n]+'　'+yields[i])
-    if(n===4)row(cargo,[d.name,d.pile,d.cargo,d.delivered,d.trips,stops[d.hamlet]])
+    if(n===4)row(cargo,[d.name,d.pile,d.cargo,d.delivered,d.trips,d.stopName||'—'])
   }
   const open=cargo.children.length>0
   cargo.closest('table')!.hidden=!open
   el('wait').hidden=!open
   show('dispatch',open?'货到主村才入库。每份矿石可修复一次工具，现有 '+v.pantry.tools+' 次可用。观察只推进村内时间，不结算新的一天。':
-    '据点落成后，货物会沿路运来。车队往来频繁的地方，村民可能在达标日建起驿站、旅店，最终形成小聚落。')
+    '据点落成后，货物会沿路运来。近六日持续到货且产业有需求时，村民可能在达标日建起卫星聚落。')
 }
 const bases=outposts.map((_,i)=>{
   const b=add(el('bases'),'button')
@@ -310,7 +328,8 @@ function render(){
   show('seed','村庄编号 '+seed)
   show('day','第 '+(v.life.day+1)+' 天')
   show('weather',v.climate!.season+' · '+v.climate!.weather)
-  show('progress','已达标 '+rewards.days+' 天 · 老村 '+v.level+' / '+plots.length+' 处落成 · 出船 '+v.ship.voyages+' 次')
+  const extra=v.expansion.lots.filter(l=>l.phase===4).length
+  show('progress','已达标 '+rewards.days+' 天 · 主村 '+(v.level+valleyBuilt(v)+extra)+' 处落成 · 其中拓街 '+extra+' 处 · 出船 '+v.ship.voyages+' 次')
   const {streak,best}=v.frontier,tier=giftTier(v)
   const gift=tier?' · 村心已留存「'+streakGifts[tier-1]+'」':''
   const hint=tier<streakDays.length?' · 连续 '+streakDays[tier]+' 天可获新礼物':''

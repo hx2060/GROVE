@@ -50,7 +50,8 @@ it('uses paid successes alone, preserves direction across a reload, and complete
   expect(v.life.incoming.fruit).toBeGreaterThan(0)
   expect(v.life.incoming.fish).toBeGreaterThan(0)
   expect(v.life.incoming.water).toBeGreaterThan(12)
-  expect(v.pantry.tools).toBeGreaterThan(0)
+  // The workshop may have used the repaired tools by the time all four loads arrive.
+  expect(v.districts[3].delivered).toBeGreaterThanOrEqual(6)
 })
 it('keeps a preference when urgent water needs overrule it and releases it after completion',()=>{
   const v=new Village(0,61),j=new Journal(),r=new Rewards()

@@ -1,7 +1,7 @@
 import {SeededRng,hashSeed} from './rng'
 import {plots,designs} from './growth'
 import type {Village} from './village'
-import {valleyNames} from './valley'
+import {valleyNames} from './facilities'
 
 export type XY={x:number,y:number}
 export const width=4096,height=4096
@@ -70,36 +70,36 @@ export function geography(seed:number){
     if(!best)throw Error('Unreachable outpost on map '+seed)
     return best
   })
-  // Preserve actual doorways and frontage. Each house belongs to a lane.
-  // Mirrored banks, crooked lanes and small variations in block depth come
-  // from the seed. Neither opening order nor a reload moves an existing plot.
+  // Every door keeps its original grid address. Small offsets sit INSIDE
+  // the plot. A bend in the river never changes the slope of a street.
   const positions:number[][]=[
-    [-1,0],[1,0],[1,-1],[2,0],[3,-1],[0,-1],[2,1],[1,1],[-1,2],[0,2],[1,2],
-    [-2,-1],[-1,-1],[2,-1],[3,0],[3,1],[3,2],[-2,0],[-2,1],[-1,1],[0,1],[-2,2],[2,2]]
-  for(const [a,b] of [[2,5],[8,10],[11,17],[12,19],[13,22],[14,16],[15,18],[20,19],[21,18]]){
+    [-1,0],[0,-1],[-1,-1],[2,0],[3,-1],[1,-1],[2,1],[1,0],[-1,2],[0,2],[1,2],
+    [-2,-1],[-2,0],[2,-1],[3,0],[3,1],[3,2],[-2,1],[0,1],[-1,1],[1,1],[-2,2],[2,2]]
+  for(const [a,b] of [[2,5],[8,10],[11,12],[13,22],[14,16],[15,17],[18,19],[21,17]]){
     if(r.next()>.5)[positions[a],positions[b]]=[positions[b],positions[a]]
   }
-  // An orchard or workshop can extend the western fringe, no extra road grid.
-  if(r.next()<.54)positions.find(p=>p[0]===3&&p[1]===2)!.splice(0,2,-3,r.pick([0,1]))
-  const lane=(row:number,x:number)=>hub.y+row*104+46+Math.round(8*Math.sin((x-hub.x)/84+phase+row*.65)+5*Math.sin(x/35+row*.62)+2*Math.cos(x/18+row))
-  const column=(col:number)=>hub.x+side*(col*105+(col>=2?37:0))
-  const lots=positions.map(([col,row])=>{
-    const x=column(col)+r.int(-4,4)+(col<0?Math.round(Math.sin(row*2+phase)*6):0)
-    return {x,y:lane(row,x)-46+r.int(-3,3),col,row}
-  })
-  const center={x:hub.x+side*(lots.some(l=>l.col===-3)?12:60),y:hub.y+42}
+  const lane=(row:number,_x:number)=>hub.y+row*110+51
+  const column=(col:number)=>hub.x+side*(col*108+(col>=2?36:0))
+  const parcel=(col:number,row:number)=>{
+    const jitter=new SeededRng(hashSeed(seed+'/house/'+col+'/'+row))
+    const garden=col>=2||col< -1
+    const setback=garden?(col%2===0?-5:4):0
+    return {col,row,x:column(col)+jitter.int(-2,2),y:hub.y+row*110+setback+jitter.int(-3,3)}
+  }
+  const lots=positions.map(([col,row])=>parcel(col,row))
+  const center={x:hub.x+side*69,y:hub.y+42}
   // Assign the four entrances together so that simultaneous full carts
   // can never occupy the same gate, even for diagonal constellations.
   const bank=(sign:number)=>{
     const col=sign===side?3:Math.min(...lots.map(l=>l.col))
-    const x=column(col)+sign*78
+    const x=column(col)+sign*90
     return {x,y:lane(0,x)}
   }
-  const gatesAround=[bank(1),{x:hub.x-side*53,y:hub.y+298},bank(-1),{x:hub.x-side*53,y:hub.y-207}]
+  const gatesAround=[bank(1),{x:hub.x-side*54,y:hub.y+322},bank(-1),{x:hub.x-side*54,y:hub.y-218}]
   const rotations=gatesAround.map((_,offset)=>stations.map((_,i)=>gatesAround[(i+offset)%4]))
   const travel=(gates:XY[])=>gates.reduce((sum,p,i)=>sum+dist(p,stations[i]),0)
   const gates=rotations.sort((a,b)=>travel(a)-travel(b))[0]
-  return {width,height,hub,center,side,seed,stations,gates,lots,biome,shore,lane,column,river}
+  return {width,height,hub,center,side,seed,stations,gates,lots,biome,shore,lane,column,river,lakes,parcel}
 }
 export type Region=ReturnType<typeof geography>
 let cache:Region|undefined
@@ -143,6 +143,10 @@ export function explore(v:Village,day:number){
   v.frontier.order.push(i)
   if(stage(v,i)===4&&v.frontier.target===i)v.frontier.target=-1
 }
+// Stable map IDs keep v8 outposts separate from v9's growing parcel list.
+// The UI numbers only main-village plots and skips all outposts.
+export const valleyStart=plots.length,postStart=23,extensionStart=postStart+outposts.length
+export const extensionNumber=(index:number)=>postStart+1+index
 export type Hamlet=XY & {id:number,kind:string,name:string,phase:number,variant:number}
 export function settlements(v:Village,g=region(v.seed)){
   const list:Hamlet[]=[{...g.hub,id:-1,name:giftTier(v)?'樱树广场':'林间营地',kind:'camp',phase:4,variant:v.seed%4}]
@@ -152,9 +156,13 @@ export function settlements(v:Village,g=region(v.seed)){
       [1,1,2,2,3,4][Number(d.stage)]:4,variant:(v.seed+id)%4})
   }
   for(const l of v.valley.lots){
-    const id=11+l.plot
+    const id=valleyStart+l.plot
     list.push({...g.lots[id],id,kind:l.kind,name:valleyNames[l.kind],phase:l.stage,variant:l.variant})
   }
-  for(let i=0;i<4;i++)if(stage(v,i))list.push({...g.stations[i],id:23+i,name:outposts[i],kind:outpostKinds[i],phase:stage(v,i),variant:i})
+  for(let i=0;i<4;i++)if(stage(v,i))list.push({...g.stations[i],id:postStart+i,name:outposts[i],kind:outpostKinds[i],phase:stage(v,i),variant:i})
+  for(const [i,l] of (v.expansion?.lots??[]).entries()){
+    list.push({...l,id:extensionStart+i,kind:l.kind,name:valleyNames[l.kind],phase:l.phase,variant:(v.seed+i*3)%4})
+  }
   return list
 }
+export const isPost=(id:number)=>id>=postStart&&id<extensionStart

@@ -2,10 +2,10 @@ import {expect,it} from 'vitest'
 import {Village} from '../src/village'
 import {Journal,resumeEarned} from '../src/journal'
 import {Rewards,samples} from '../src/calendar'
-import {region} from '../src/frontier'
+import {region,explore} from '../src/frontier'
 import {corridor} from '../src/corridors'
-import {districtView,districtStats,setFocus,validDistricts} from '../src/districts'
-import {deposit,withdraw,settleNeeds} from '../src/livelihood'
+import {districtView,districtStats,setFocus,validDistricts,stepDistricts} from '../src/districts'
+import {deposit,withdraw,settleNeeds,supplies,items} from '../src/livelihood'
 import {chooseValley,grantValley} from '../src/valley'
 
 function load(v:Village){
@@ -37,8 +37,14 @@ it('links dry wayside stops to every route, keeping cargo outside the village ho
     for(const [i,r] of paths.entries()){
       expect(r.at(1)).toMatchObject(g.gates[i])
       expect(r.stop).toBeDefined()
-      expect(g.shore(r.stop!.x,r.stop!.y)).toBeLessThan(-77)
-      expect(paths.slice(0,i).every(p=>Math.hypot(p.stop!.x-r.stop!.x,p.stop!.y-r.stop!.y)>145)).toBe(true)
+      // Preserve the full drawing footprint, even at the edge of a lake.
+      const {x,y}=r.stop!
+      expect(g.shore(x,y)).toBeLessThan(-77)
+      let dry=true
+      for(let row=y-50;row<=y+45;row++)if(g.shore(x,row)>=-68)dry=false
+      expect(dry).toBe(true)
+      expect(paths.every(path=>path.points.every(p=>Math.abs(p.x-x)>=85||Math.abs(p.y-y)>=65))).toBe(true)
+      expect(paths.slice(0,i).every(p=>Math.hypot(p.stop!.x-x,p.stop!.y-y)>145)).toBe(true)
       for(let j=0;j<=100;j+=5){
         const p=r.at(j/100)
         expect(g.lots.every(l=>Math.hypot(p.x-l.x,p.y-l.y)>66)).toBe(true)
@@ -157,7 +163,7 @@ it('develops waystations from traffic on paid days alone, with no overnight auto
   }
   expect(v.districts.some(d=>d.hamlet===3)).toBe(true)
   const stops=v.districts.map(d=>d.hamlet)
-  expect(stops.filter(Boolean).length).toBeLessThanOrEqual(3)
+  expect(stops.filter(Boolean).length).toBeGreaterThanOrEqual(2)
   for(let day=65;day<=73;day++){
     book.roll(day)
     expect(book.settle('休息',day,r,v)).toBe(true)
@@ -165,6 +171,103 @@ it('develops waystations from traffic on paid days alone, with no overnight auto
   }
   expect(v.districts.map(d=>d.hamlet)).toEqual(stops)
 },20000)
+
+function paidDay(v:Village){
+  grantValley(v)
+  explore(v,v.life.day+1)
+  settleNeeds(v,'完成')
+}
+function emptyStocks(v:Village){
+  for(const item of items)withdraw(v,item,999)
+  v.pantry.tools=0
+}
+function twoReceipts(i:number){
+  const v=atPost(i)
+  for(let n=0;n<(i===3?6:2);n++){
+    settleNeeds(v,'休息')
+    v.advance(160)
+  }
+  expect(v.districts[i]).toMatchObject({trips:2,hamlet:0})
+  return v
+}
+it.each([0,1,2,3])('compares real demand and fresh receipts at post %i, without relying on total trips',i=>{
+  const busy=twoReceipts(i),stocked=load(busy),dormant=load(busy)
+  deposit(stocked,'grain',999);deposit(stocked,'water',999);stocked.pantry.tools=36
+  for(let day=0;day<6;day++)settleNeeds(dormant,'休息')
+  emptyStocks(dormant);emptyStocks(busy)
+  const baseCap=supplies(busy).waterCap
+  for(const v of [busy,stocked,dormant]){
+    paidDay(v)
+    expect(v.districts[i].trips).toBe(2)
+    expect(validDistricts(v)).toBe(true)
+  }
+  expect(stocked.districts[i].hamlet).toBe(0)
+  expect(dormant.districts[i].hamlet).toBe(0)
+  expect(busy.districts[i].hamlet).toBe(1)
+  expect(supplies(busy).waterCap).toBe(baseCap+(i===1?4:0))
+  if(i===0){
+    for(let j=0;j<7;j++)settleNeeds(busy,'休息')
+    expect(load(busy).districts[0]).toMatchObject({hamlet:1,pile:8,cargo:2})
+  }
+  if(i===2){
+    const duration=(v:Village)=>v.districts[i].due-v.districts[i].start
+    expect(duration(busy)).toBeLessThan(duration(stocked))
+  }
+  if(i===3){
+    for(const v of [busy,stocked]){
+      emptyStocks(v)
+      settleNeeds(v,'休息');settleNeeds(v,'休息')
+      nextEvent(v,3)
+      expect(v.districts[3].phase).toBe('return')
+    }
+    const duration=(v:Village)=>v.districts[i].due-v.districts[i].start
+    expect(duration(busy)).toBeLessThan(duration(stocked))
+  }
+})
+it('supports all four full satellite economies even on maps with a short three-day ore line',()=>{
+  const v=new Village(0,210),book=new Journal(),r=new Rewards()
+  expect(corridor(region(v.seed),3).length).toBeLessThan(1100)
+  for(let day=1;day<=90;day++){
+    book.roll(day)
+    if(day===1)book.plan('晨跑',true)
+    emptyStocks(v)
+    expect(book.settle('完成',day,r,v)).toBe(true)
+    // Isolate the freight clock from village producers and tool consumers.
+    for(let tick=0;tick<800;tick++){
+      v.clock++
+      stepDistricts(v)
+    }
+  }
+  const saved=load(v)
+  expect(saved.districts.map(d=>d.hamlet)).toEqual([3,3,3,3])
+  for(let i=0;i<4;i++){
+    const {stopName,reason,effect}=districtView(saved,i)
+    expect(stopName).toBeTruthy()
+    expect(reason).toContain(stopName)
+    expect(reason).toContain(effect)
+  }
+})
+it('keeps v8 settlements, ignores undated trips and rejects forged receipt ledgers',()=>{
+  const v=twoReceipts(0)
+  emptyStocks(v);paidDay(v)
+  for(let n=0;n<6;n++){
+    v.advance(160)
+    emptyStocks(v)
+    settleNeeds(v,'休息')
+  }
+  expect(v.districts[0].trips).toBeGreaterThanOrEqual(6)
+  const old=JSON.parse(JSON.stringify(v.snapshot()))
+  for(const row of old.world.districts)delete row.traffic
+  const imported=Village.restore(old)
+  for(let n=0;n<4;n++)paidDay(imported)
+  expect(load(imported).districts[0].hamlet).toBe(1)
+  const ledger=imported.districts[0].traffic!
+  expect(ledger.atBuild).toBe(imported.districts[0].trips)
+  ledger.receipts=64
+  expect(()=>load(imported)).toThrow()
+  ledger.receipts=1;ledger.observed++
+  expect(()=>load(imported)).toThrow()
+})
 
 it('starts old v7 saves without retroactive shipments and rejects invented cargo',()=>{
   const v=atPost(2)
