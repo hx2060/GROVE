@@ -1,3 +1,4 @@
+import {explore} from './frontier'
 import {grantValley} from './valley'
 import {settleNeeds} from './livelihood'
 import {recordDay} from './watch'
@@ -89,6 +90,7 @@ export class Journal {
     if(result==='完成'){
       if(!r.claim(c.day))return false
       grantValley(v)
+      explore(v)
       // Reserve the unfinished village first, including already queued stages.
       // Only today's new success can become a minor works credit.
       const reserved=v.permitsUsed+(plots.length-v.level)*phases.length-

@@ -1,3 +1,4 @@
+import {region,nextStation,outposts,lands,yields,stage,settlements,dist} from '../src/frontier'
 import {Village} from '../src/village'
 import {Rewards,samples} from '../src/calendar'
 import {Journal,resumeEarned,type Result} from '../src/journal'
@@ -134,7 +135,56 @@ function redrawPeople(){
   show('guard',watch.detail)
   show('report',watch.report)
 }
+const g=region(seed)
+const map=el('worldmap') as HTMLCanvasElement
+const c=map.getContext('2d')!
+const base=c.createImageData(map.width,map.height)
+for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
+  const u=x*4,b=y*4
+  const rgb=g.shore(u,b)>=0?[63,158,180]:[[125,178,102],[241,193,122],[206,228,235],[156,145,166]][g.biome(u,b)]
+  base.data.set([...rgb,255],(y*map.width+x)*4)
+}
+function prioritize(i:number){
+  if(stage(v,i)<4)v.frontier.target=v.frontier.target===i?-1:i
+  drawMap()
+}
+map.onclick=e=>{
+  const area=map.getBoundingClientRect()
+  const p={x:(e.clientX-area.left)/area.width*g.width,y:(e.clientY-area.top)/area.height*g.height}
+  const nearest=g.stations.findIndex(s=>dist(s,p)<110)
+  prioritize(nearest<0?g.biome(p.x,p.y):nearest)
+}
+function drawMap(){
+  c.putImageData(base,0,0)
+  const next=nextStation(v),lots=settlements(v,g)
+  c.lineWidth=3;c.strokeStyle='#edd18b'
+  for(const [i,l] of lots.entries()){
+    if(!i||l.phase<2)continue
+    const other=lots.slice(0,i).filter(n=>n.phase>=2).sort((a,b)=>dist(a,l)-dist(b,l))[0]
+    c.beginPath();c.moveTo(other.x/4,other.y/4);c.lineTo(l.x/4,l.y/4);c.stroke()
+  }
+  for(const l of lots){
+    c.fillStyle='#203f35';c.fillRect(l.x/4-6,l.y/4-6,12,12)
+    c.fillStyle=l.id===-1?'#f1773b':l.phase===4?'#fffbe9':'#efc748'
+    c.fillRect(l.x/4-4,l.y/4-4,8,8)
+  }
+  show('cause',next<0?'四处据点均已开通。':(v.frontier.target<0?'村民计划':'优先开拓')+' · '+outposts[next]+'，还需达标 '+(3-v.frontier.grants%3)+' 次。')
+  const parent=el('bases');parent.replaceChildren()
+  g.stations.forEach((s,i)=>{
+    const n=stage(v,i)
+    const button=add(parent,'button',lands[i]+' · '+outposts[i]+'　'+n+'/4　'+yields[i])
+    button.disabled=n===4
+    button.setAttribute('aria-pressed',String(v.frontier.target===i))
+    button.onclick=()=>prioritize(i)
+    c.fillStyle=i===next?'#8a431a':'#23493b'
+    c.textAlign='center';c.font='bold 14px sans-serif'
+    const x=Math.max(39,Math.min(map.width-39,s.x/4)),y=s.y/4
+    c.fillRect(x-36,y-12,72,24)
+    c.fillStyle='#fff8df';c.fillText(outposts[i],x,y+5)
+  })
+}
 function render(){
+  drawMap()
   show('seed','村庄编号 '+seed)
   show('day','第 '+(v.life.day+1)+' 天')
   show('weather',v.climate!.season+' · '+v.climate!.weather)

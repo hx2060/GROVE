@@ -1,3 +1,4 @@
+import {region,dist} from './frontier'
 import type {Village} from './village'
 import {hashSeed,SeededRng} from './rng'
 
@@ -39,6 +40,7 @@ export function valleyOffers(v:Village){
   const {seed,days,lots}=v.valley
   const random=new SeededRng(hashSeed(seed+'/valley/'+days))
   const n=Math.max(1,v.team.length)
+  const geo=region(v.seed)
   const {grain,fruit,fish,water}=v.life.stock
   const food=grain+fruit+fish,lowWater=water<n*2
   const hurt=Object.values(v.life.people).some(p=>p.health<80||p.discontent>25)
@@ -70,7 +72,14 @@ export function valleyOffers(v:Village){
       const synergy=lots.some(l=>distance(l.plot,plot)===1&&
         (kind==='mill'&&l.kind==='granary'||kind==='garden'&&l.kind==='cistern'||kind==='clinic'&&l.kind==='lodge'))
       const affinity=new SeededRng(hashSeed(seed+'/'+plot+'/'+kind)).int(0,23)
-      const score=weight+affinity+random.int(0,13)+(synergy?13:0)-(near===2?7:0)-count*38
+      const point=geo.lots[plot+11]
+      const terrain=geo.biome(point.x,point.y)
+      const shore=-geo.shore(point.x,point.y)
+      const approach=Math.min(dist(point,geo.hub),...lots.map(l=>dist(point,geo.lots[11+l.plot])))
+      const suitability=(kind==='garden'?(terrain===0?8:-16):
+        kind==='cistern'||kind==='market'?(shore<105?13:-4):
+        kind==='guard'&&terrain===3?15:kind==='lodge'&&terrain===2?9:0)
+      const score=weight+suitability-Math.floor(approach/23)+affinity+random.int(0,13)+(synergy?13:0)-(near===2?7:0)-count*38
       proposals.push({plot,kind,reason:reason+(synergy?'，也能和邻近设施互相照应':''),stage:0,score})
     }
   })
