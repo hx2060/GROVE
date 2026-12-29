@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {begin} from '../src/day10'
+import {begin12 as begin} from '../src/day10'
 import {extensionStart} from '../src/frontier'
 import {commitLand} from '../src/land11'
 import {nextParcel} from '../src/land-planner'

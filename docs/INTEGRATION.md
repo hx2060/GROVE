@@ -1,6 +1,6 @@
 # 外部应用对接指南
 
-适用于 [v1.2.0](../README.md) 的公开版源码。目标读者是要把 GROVE 接到待办、学习打卡、日历或个人桌面小组件的开发者。
+适用于 [v1.3.0](../README.md) 的公开版源码。目标读者是要把 GROVE 接到待办、学习打卡、日历或个人桌面小组件的开发者。
 
 ## 先选接入方式
 
@@ -36,7 +36,7 @@ console.log(builtCount(v), supplies(v))
 restored.book.roll(day + 1)
 ```
 
-[可运行的集成测试](../tests/integration-example.test.ts)还覆盖跨日补记、重复提交、休息、查询无副作用及异常存档。运行 `npm test -- tests/integration-example.test.ts` 可验证示例。
+[可运行的集成测试](../tests/integration-example.test.ts)还覆盖跨日补记、重复提交、休息、查询无副作用及异常存档。运行 `npm exec --offline -- vitest run tests/integration-example.test.ts` 可验证示例。
 
 ## 从宿主输入到日结回执
 
@@ -92,6 +92,38 @@ restored.book.roll(day + 1)
 | `crewReport(v)`、`shipmentReport(v)` | [招募与转岗](../src/crew12.ts)、[沿线订单](../src/supply12.ts)的界面文案。业务判断请读取结构化数据 |
 | `actorAt(v, name, t)`、`trafficAt(v, i, t)` · [replay10](../src/replay10.ts) | 回放位置，t 为秒，48 秒循环。无需再次结算 |
 
+## 接入区域贸易与长期成果
+
+```ts
+import { regionProfile, routeNames, routesFor, routeTitle } from './src/routes13'
+import { legacyTotals, monumentName, nextMilestone, patina } from './src/legacy13'
+import type { Run } from './src/civic'
+
+export function dashboard({ v }: Run, id: number) {
+  const profile = regionProfile(v)
+  const plan = routesFor(v)
+  return {
+    terrain: profile.name,
+    reason: profile.reason,
+    business: routeTitle(v),
+    deals: routeNames.map((name, i) => ({ name, count: v.civic.routes.deals[i] })),
+    nextStation: plan.next,
+    waitingForBridge: plan.across,
+    landmark: monumentName(v),
+    upcoming: nextMilestone(v),
+    village: legacyTotals(v),
+    address: patina(v, id)
+  }
+}
+```
+
+- [routes13](../src/routes13.ts) 的路线编号 0 至 4 依次代表林果、绿洲、雪原、矿山、水路。四个外区据点的编号只有 0 至 3。不要把水路编号传给据点查询。地形潜力、居民意愿和累计成交是三个不同指标。
+- `routesFor(v).requested` 是优先考察的外区候选，`next` 是当前道路条件允许的候选。−1 表示暂无候选。需要过河时可能已有考察对象但暂时无法施工。读取候选不会下单。
+- `v.civic.routes.deals[i]` 记录成交数。它与往返次数、原料数量不同。用 `routeReport(v)` 可显示当前文字说明，不要从文案里解析交易。
+- [legacy13](../src/legacy13.ts) 的 `patina(v,id)` 返回屋顶等级 roof 和院落等级 yard（均为 0 至 3），以及 style 和 variant。参数使用主村已完工地址。未收录的地址返回零值。先通过 `settlements` 识别有效地址。
+- `legacyTotals(v)` 提供已焕新屋舍数 roofs、院落数 yards、两类累计等级 changes 与记录地址数 total。两项变化可同时发生在一个地址。
+- 纪念物以累计守约次数为准。`nextMilestone(v)` 返回 target、remaining 和 name。迁入时保留旧目标积累，从迁入后的工单开始统计本地使用次数。旧档已经送达的货车不会再次产生新订单。
+
 ## 存档和故障处理
 
 通用宿主可直接保存 `pack` 产生的完整文本。浏览器单村原型也可选择 [vault.ts](../src/vault.ts) 导出的 IndexedDB 接口。
@@ -110,6 +142,6 @@ if (head.raw !== null) {
 
 - 空槽返回 `{rev: 0, raw: null, backup: null}`。首次写入需先新建村庄。成功写入后返回新版本号，上一份通过校验的快照转为备份。不同域名、端口或浏览器的 IndexedDB 相互隔离。
 - 该接口在同一来源共用一个槽，不能实现多账号隔离。两个窗口并发写入时，旧 rev 会被拒绝。捕获异常并重新读取，不要用强制覆盖来处理版本冲突。
-- 软件 v1.2.0 的存档头为 `format=GROVE`、`version=12`、`mapVersion=3`。读取旧版副本后先预览，再以 `pack` 重新编码。旧档支持范围见[版本与迁移](VERSIONS.md)。长度上限为 6 × 1024 × 1024 个 JavaScript 字符串码元。
+- 软件 v1.3.0 的存档头为 `format=GROVE`、`version=13`、`mapVersion=3`。读取旧版副本后先预览，再以 `pack` 重新编码。旧档支持范围见[版本与迁移](VERSIONS.md)。长度上限为 6 × 1024 × 1024 个 JavaScript 字符串码元。
 - 错误文本用于展示，宿主不要依赖中文字符串判断错误类型。解析或校验失败时保留原件，不要退回空村覆盖原档。
 - 存档含目标标题与历史记录。日志、分析事件和公开问题单应使用合成样例。展示来自用户的内容时按纯文本渲染。

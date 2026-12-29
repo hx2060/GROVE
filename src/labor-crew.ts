@@ -151,6 +151,15 @@ export function recruit(v:Village,crew:Roster){
 
 function clamp(x:number){return Math.max(0,Math.min(x,100))}
 function feedOne(v:Village){
+  // Once regular shipments start, cook from plentiful stores first.
+  // Set aside a small basket for tomorrow's work only if food remains;
+  // ordinary meals always take priority over merchandise.
+  if(v.civic.routes?.enabled){
+    const stock=v.life.stock
+    if(stock.fish>Number(v.districts[2].trips>0))return withdraw(v,'fish',1)
+    if(stock.fruit>(v.districts[0].trips?2:0))return withdraw(v,'fruit',1)
+    if(stock.grain)return withdraw(v,'grain',1)
+  }
   return withdraw(v,'fish',1)||withdraw(v,'fruit',1)||withdraw(v,'grain',1)
 }
 

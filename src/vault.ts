@@ -8,13 +8,16 @@ import {newShipments} from './supply12'
 import {inheritCrew} from './crew12'
 import {progressUnits} from './build12'
 import {newFree} from './free12'
+import {inheritRoutes,newRoutes} from './routes13'
+import {inheritLegacy,newLegacy} from './legacy13'
 import {checkRun} from './vault-check'
 import {commitSlot} from './vault-storage'
 export {readSlot,revisionChannel,type Slot} from './vault-storage'
 
 // File versions, map generation and the legacy Village schema are independent.
 // Only the v9 migration may interpret an array offset as someone's identity.
-const envelope={format:'GROVE',version:12,mapVersion:3}
+// The release label is v1.3. Existing coordinates still use map revision 3.
+const envelope={format:'GROVE',version:13,mapVersion:3}
 const maxFile=6*1024*1024
 type FileData=typeof envelope & {
   snapshot:{world:ReturnType<Village['snapshot']>['world'],residents:Worker[],order:string[]}
@@ -79,23 +82,31 @@ function decodeFile(raw:string,allowOld:boolean):Run{
   try{
     const data=parse(raw)
     if(!data||typeof data!=='object')throw Error('无法识别的存档。')
-    const legacy=!Object.hasOwn(data,'version')&&!Object.hasOwn(data,'format')
+    const legacy=!Object.hasOwn(data,'version')&&!Object.hasOwn(data,'format')&&!Object.hasOwn(data,'mapVersion')
     const native=data.format===envelope.format&&data.version===envelope.version&&data.mapVersion===envelope.mapVersion
+    const twelve=data.format===envelope.format&&data.version===12&&data.mapVersion===3
     const eleven=data.format===envelope.format&&data.version===11&&data.mapVersion===2
     const prior=data.format===envelope.format&&data.version===10&&data.mapVersion===1
-    if(!native&&!((legacy||prior||eleven)&&allowOld))throw Error('存档或地图版本不受支持。')
+    if(!native&&!((legacy||prior||eleven||twelve)&&allowOld))throw Error('存档或地图版本不受支持。')
     const run=legacy?migrate9(data):restore(data)
     const v=run.v,c=v.civic
-    if(native&&typeof c.free?.active!=='boolean'||(prior||eleven)&&Object.hasOwn(c,'free'))throw Error('村庄开发记录版本不匹配。')
-    if(!native&&!eleven){
+    if((native||twelve)&&typeof c.free?.active!=='boolean'||(prior||eleven)&&Object.hasOwn(c,'free'))throw Error('村庄开发记录版本不匹配。')
+    if(!native&&!legacy){
+      if(Object.hasOwn(c,'routes')||Object.hasOwn(c,'legacy'))throw Error('旧档含新版记录，拒绝降级。')
+      c.routes=newRoutes()
+      c.legacy=newLegacy()
+    }
+    if(legacy||prior){
       const blank=newCivic()
       if(prior&&['identity','land','industry','seasons'].some(k=>Object.hasOwn(c,k)))throw Error('旧档含新版记录，拒绝降级。')
       c.identity=blank.identity;c.seasons=blank.seasons;c.industry=blank.industry
       inheritLand(v,legacy)
-      if(prior)c.events.push('从 v10 副本迁入。已建地块保留原址，新项目由居民重新评估。')
+      if(prior)c.events.push('从 v1.0（原 v10）副本迁入。已建地块保留原址，新项目由居民重新评估。')
     }
     checkRun(run)
-    if(!native){
+    // v12 already tracks earned construction credits, residents and freight.
+    // Replaying the earlier migration would erase working rosters and orders.
+    if(!native&&!twelve){
       const free=c.free=newFree()
       free.active=true;free.since=v.frontier.grants;free.from=progressUnits(v)
       free.carried=c.pending[0]+c.pending[1]
@@ -107,6 +118,23 @@ function decodeFile(raw:string,allowOld:boolean):Run{
       c.events.push('迁入自主村庄，原有住户与工地保留，旧工程机会已合并。')
       checkRun(run)
     }
+    if(!native){
+      if(!c.free.active)throw Error('旧档缺少自主村庄记录。')
+      // A v9 village can itself be a transfer from before frontier tracking.
+      // Count those older main goals once for the monument. Keep the original
+      // permit ledger, construction dates, assignments and streak intact.
+      if(v.frontier.grants<run.rewards.days){
+        c.events.push('旧村历另有 '+(run.rewards.days-v.frontier.grants)+' 天守约，计入累计纪念，不补发施工机会。')
+        v.frontier.grants=run.rewards.days
+      }
+      inheritRoutes(v)
+      inheritLegacy(v)
+      c.events.push('迁入 v1.3，原有居民、工地与在途货物已保留。')
+      checkRun(run)
+    }
+    // Historical test fixtures may round-trip in memory, never into the
+    // permanent store. Only the active simulation can replace a live save.
+    if((!native||!allowOld)&&!c.routes.enabled)throw Error('当前村庄缺少新版发展记录。')
     return run
   }catch(error){
     if(error instanceof TypeError||error instanceof SyntaxError||error instanceof RangeError)

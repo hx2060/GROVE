@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {begin,beginLegacy,builtCount,rehearse,resolveDay} from '../src/day10'
+import {begin12 as begin,beginLegacy,builtCount,rehearse,resolveDay} from '../src/day10'
 import {progressUnits} from '../src/build12'
 import {listen,proposals} from '../src/council12'
 import {isPost,settlements} from '../src/frontier'
@@ -83,6 +83,8 @@ describe('自主建村 · 目标与日常结算',()=>{
     rehearse(old,36)
     const data=JSON.parse(pack(old))
     delete data.snapshot.world.civic.free
+    delete data.snapshot.world.civic.routes
+    delete data.snapshot.world.civic.legacy
     data.version=11;data.mapVersion=2
     const r=unpack(JSON.stringify(data)),{v}=r
     expect(v.civic.free.active).toBe(true)

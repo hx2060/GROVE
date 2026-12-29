@@ -1,3 +1,5 @@
+import {nextMilestone,monumentName,legacyTotals} from '../src/legacy13'
+import {routeReport} from '../src/routes13'
 import {townName} from '../src/identity11'
 import {refitReport} from '../src/industry11'
 import {seasonReport} from '../src/seasons11'
@@ -258,7 +260,7 @@ function drawMap(){
   const choice=target<0?'村民自主安排':'偏好'+outposts[target]+(next!==target?'，村民暂时另有安排':'')
   const permits=civic.pending[2]?'已有 '+civic.pending[2]+' 次施工机会':'再攒 '+(6-civic.upkeep)+' 枚松果可开工'
   const complete=outposts.every((_,i)=>stage(v,i)===4)
-  show('cause',next<0?complete?'四处据点均已开通，货运仍会带动沿途发展。':'等待木桥通行，已攒下的施工机会会保留。':
+  show('cause',next<0?complete?'四处据点均已开通，货运仍会带动沿途发展。':'需求平稳或等待通路，可点选一处据点支持勘探。':
     choice+' · '+outposts[next]+' · '+permits+'。')
   el('unpin').hidden=target<0
   const cargo=el('cargo')
@@ -327,6 +329,9 @@ function render(){
   show('character',townName(v)+' · '+civic.identity.reason)
   show('season',seasonReport(v).join(' '))
   show('refit',refitReport(v).join(' '))
+  const saved=legacyTotals(v),next=nextMilestone(v)
+  show('legacy',monumentName(v)+' · 累计守约 '+v.frontier.grants+' 天。再守约 '+next.remaining+' 天，留下'+next.name+'。已有 '+saved.roofs+' 处屋舍焕新、'+saved.yards+' 处庭院添景。')
+  show('localTrade',routeReport(v).join(' '))
   const sky=v.climate??samples[1]
   show('weather',sky.season+' · '+sky.weather)
   show('rewards','松果 '+civic.points+' 枚 · 优秀 '+civic.excellent+' 天 · 协建累计 '+civic.bonus+'/3')

@@ -88,7 +88,7 @@ export function seasonReport(v:Village){
     s.season+' · '+s.weather+'　'+notes[s.season],
     s.people+' 人共需口粮 '+s.food+'、饮水 '+s.water+'。实供 '+s.servedFood+'、'+s.servedWater+(s.bread?'，含 '+s.bread+' 份应急餐包':'')+'。',
     '按当前人数和天气，库存可供餐 '+reserve(food,next.food)+' 班、供水 '+reserve(water,next.water)+' 班。',
-    alert
+    alert+(v.civic.routes?.enabled&&v.pantry.rations?'。另存有 '+v.pantry.rations+' 份应急餐包，普通库存不足时可用。':'')
   ]
 }
 

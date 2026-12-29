@@ -13,6 +13,7 @@ import {needsHousing,crewVacancies} from './crew12'
 import {workshop} from './industry11'
 import {demand} from './seasons11'
 import {nextParcel} from './land-planner'
+import {routesFor,routeNames} from './routes13'
 import {walkLength} from './paths10'
 
 // These IDs are service endpoints for old workers and freight. There is no
@@ -25,6 +26,7 @@ type Candidate=Prospect & {home?:Plot,design?:Design,signal?:Signal,urgent:boole
 export type Location={bid:Candidate,lot?:ExtensionLot}
 export function listen(v:Village,remember=false):Candidate[]{
   const c=v.civic,q=c.free,h=v.valley.wish
+  const route=c.routes?.enabled?routesFor(v):null
   const n=v.team.length
   const {food,water,foodCap,waterCap}=supplies(v),target=demand(v),reserve=storageNeed(v)
   const [farm,craft,trade,care]=influences(v)
@@ -59,8 +61,11 @@ export function listen(v:Village,remember=false):Candidate[]{
     // Stable within one survey. Time, hovering and reloading are not inputs.
     const jitter=hashSeed([v.seed,c.identity.people,code,all.length,c.points-v.frontier.grants].join('/'))%12
     const days=1+q.recent.slice(-4).filter(list=>list.includes(code)).length
-    const weight=Math.round(value+voice*36+local+boost+jitter+Math.min(8,days*2))
-    const reason=why+(votes?'。'+sponsor.w.name+'有「'+sponsor.match[0]+'」特长':'')+(boost?'。也符合你的偏好':'')
+    const direction=code==='orchard'||code==='apiary'?0:code==='@wheat'||code==='cistern'?1:
+      code==='nursery'||code==='@carrot'?2:code==='forge'||code==='@mill'||code==='repair'?3:code==='@wharf'||code==='@stall'?4:-1
+    const regional=route&&direction>=0?Math.round((route.ratings[direction]-55)*(all.length<3?.30:.47)):0
+    const weight=Math.round(value+voice*36+local+boost+jitter+regional+Math.min(8,days*2))
+    const reason=why+(regional>=8?'。适合沿'+routeNames[direction]+'发展':'')+(votes?'。'+sponsor.w.name+'有「'+sponsor.match[0]+'」特长':'')+(boost?'。也符合你的偏好':'')
     ranked.push({key:code,name,reason,weight,days,home,design,signal,urgent})
   }
   const first=sources===0
@@ -78,9 +83,11 @@ export function listen(v:Village,remember=false):Candidate[]{
     if(garden<Math.ceil(n/5))add('garden',22+hunger+(spring?8:0)-garden*15,0,['热心肠','喜雨'],'现有 '+n+' 人用餐，居民提议在附近种菜',first)
   }
   const fruitDemand=has('apiary')||has('bakery')&&farm>.24||role('园丁')&&farm>.25||h===1
-  if(!has('orchard')&&(appetite||fruitDemand))
+  const fruitTrade=!route||route.forest||h===1||has('apiary')||c.routes.food>=5&&role('园丁')
+  if(!has('orchard')&&fruitTrade&&(appetite||fruitDemand||route?.forest&&stage(v,0)===4))
     add('orchard',24+hunger+(has('apiary')?21:0),0,['绿手指','爱林人'],has('apiary')?'靠近蜂场有助于苹果挂果':'采摘鲜果能补充口粮和烘焙原料',first)
-  if(first||low||trade>.23||v.connected&&v.has('meadow')||role('渔夫')||h===2)
+  const riverTrade=!route||route.river||h===2||c.routes.food>=5&&role('渔夫')&&!route.snow
+  if(riverTrade&&(first||low||trade>.23||v.connected&&v.has('meadow')||role('渔夫')||h===2||route?.river&&n>=4))
     add('@wharf',22+hunger+(role('渔夫')?9:0)+(v.has('meadow')?16:0),2,['从容','健步'],'先从溪湾取鱼，新鲜渔获可以直接送营地',first)
   if(!spring&&(thirsty||n>=4||v.climate?.season==='夏'))
     add('cistern',thirsty?75:38,3,['热心肠','守夜人'],'营地取水费时，当班需要 '+target.water+' 份水',thirsty)
@@ -101,15 +108,21 @@ export function listen(v:Village,remember=false):Candidate[]{
   if(!bread&&baking&&(mill||grain>=3||v.pantry.flour>0))
     add('bakery',21+(mill?10:0)+Math.min(17,grain)+(winter?12:0),1,['巧手','好客'],'余粮能烤成耐储存的餐包，冬季可加餐')
   const honey=has('orchard')&&(farm>.23||h===1||low)||bread&&v.pantry.rations<n&&v.pantry.baked>0
-  if(!has('apiary')&&honey)
-    add('apiary',19+(has('orchard')?12:0)+(bread?9:0),0,['爱林人','从容'],has('orchard')?'果园已经挂果，蜂场可以协助授粉':'面包坊可以使用本地蜂蜜')
+  // Pollination and honey are separate uses. A village that already has
+  // enough fresh fruit and tools can continue trading without a second yard.
+  const pollinate=has('orchard')&&farm>.36&&role('园丁')
+  const sweeten=route&&route.forest&&c.routes.deals[0]>=3&&c.routes.tools>=2
+  if(!has('apiary')&&honey&&(!route||h===1||pollinate||sweeten))
+    add('apiary',19+(has('orchard')?12:0)+(bread?9:0),0,['爱林人','从容'],sweeten?'林果干已有销路，添蜂蜜能多换工具':has('orchard')?'果园已经挂果，蜂场可以协助授粉':'面包坊可以使用本地蜂蜜')
   const iron=c.ore+c.ingots*2
   const forgeDemand=craft>.23||v.pantry.tools<5&&!workshop(v,'hearth')||h===2
   if(!has('forge')&&forgeDemand&&(iron>0||stage(v,3)===4&&v.districts[3].produced>0))
     add('forge',30+Math.min(20,iron)+(v.pantry.tools<5?17:0),1,['巧手','爱林人'],'已有矿运，铁匠铺能把每锭铁做成更多工具')
-  const postBlocked=c.pending[2]>0&&v.frontier.order.length<16
-  if(!v.connected&&(v.stock.length||v.has('pier')||postBlocked||n>=4||trade>.42))
-    add('@bridge',22+Math.min(23,v.stock.length*3)+(postBlocked?18:0)+(n>=5?13:0),2,['健步','巧手'],postBlocked?'外区有工程等候，可架桥接通另一岸':'过溪后能运送农货、放牧和接通远处货栈')
+  const postBlocked=c.pending[2]>0&&v.frontier.order.length<16&&(!route||route.across)
+  const needBridge=route?postBlocked||v.has('pier')||role('牧人')&&v.stock.length>=4||h===2:
+    v.stock.length||v.has('pier')||postBlocked||n>=4||trade>.42
+  if(!v.connected&&needBridge)
+    add('@bridge',22+Math.min(23,v.stock.length*3)+(postBlocked?18:0)+(n>=5?13:0),2,['健步','巧手'],postBlocked?(route?routeNames[route.requested]+'从对岸出村，需修桥通行':'外区有工程等候，可架桥接通另一岸'):'过溪后能运送农货、放牧和接通远处货栈')
   const market=has('stall')||has('market')
   if(v.connected&&(v.delivered||v.stock.length||role('牧人'))&&(v.hay>=5&&(farm>.26||trade>.42)||role('牧人')||h===1))
     add('@pen',21+(market?15:0)+(v.has('pier')?10:0)+(role('牧人')?10:0),0,['热心肠','从容'],'西仓可供草料，羊毛能和农货一起装船')
@@ -135,8 +148,9 @@ export function listen(v:Village,remember=false):Candidate[]{
     add('nursery',54,0,['绿手指','喜雨'],'寒天收成减少，苗圃可多收两份菜')
   if(once('repair')&&craft>.28&&iron>=2&&v.pantry.repaired>=n)
     add('repair',45,1,['巧手','从容'],'已经修造 '+v.pantry.repaired+' 批工具，水力可节约工时')
-  if(once('caravan')&&trade>.25&&v.ship.voyages>=n&&v.pantry.rations>=10&&v.wood<9)
-    add('caravan',48,2,['健步','好客'],'商船已出航 '+v.ship.voyages+' 次，可用余下餐包换木料')
+  const traders=route?depot:v.ship.voyages
+  if(once('caravan')&&trade>.25&&traders>=n&&v.pantry.rations>=10&&v.wood<9)
+    add('caravan',48,2,['健步','好客'],(route?'车队已到货 ':'商船已出航 ')+traders+' 次，可用余下餐包换木料')
   // Local needs come first. A specialist export yard is justified by
   // sustained surpluses, real journeys and time left in the last week.
   const hours=c.identity.week.reduce((n,d)=>n+8*d.hands-d.hours,0)

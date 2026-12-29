@@ -5,6 +5,7 @@ import {valleyNames,lotName,lotKind} from './facilities'
 
 import {corridor} from './corridors'
 import {geography as villageMap} from './land11'
+import {routesFor} from './routes13'
 import {influences} from './identity11'
 import {dist,type XY} from './geometry10'
 export {dist,type XY} from './geometry10'
@@ -182,6 +183,7 @@ export function validFrontier(v:Village){
 }
 export const stage=(v:Village,i:number)=>v.frontier.order.filter(n=>n===i).length
 export function nextStation(v:Village){
+  if(v.civic?.routes?.enabled)return routesFor(v).next
   const {grain,fruit,fish,water}=v.life.stock,n=v.team.length
   const g=region(v.seed)
   const costs=[grain+fruit+fish<n?150:grain+fruit+fish<2*n?77:34,water<n?165:water<2*n?90:32,

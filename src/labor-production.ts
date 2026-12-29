@@ -8,6 +8,7 @@ import {cropYield,pollinationBonus} from './affinity10'
 import {receiveFodder} from './economy'
 import {observeNeed} from './renewal'
 import {shore} from './trade'
+import {tradeShift} from './routes13'
 import type {Roster} from './labor-shift'
 import {levelOf,useWorkshop,workshop} from './industry11'
 import {demand,seasonalYield} from './seasons11'
@@ -345,7 +346,7 @@ export function operate(s:Roster,woodReady:number){
   const v=s.v,stock=shelves(v)
   harvest(s)
   gather(s,false)
-  const tools=v.pantry.tools
+  const tools=v.pantry.tools,batches=v.coop.batches
   craft(s,stock,woodReady)
   const delivered=v.delivered,voyages=v.ship.voyages,afterForge=v.pantry.tools
   river(s,stock)
@@ -357,4 +358,13 @@ export function operate(s:Roster,woodReady:number){
     voyages,crates:stock.crates-(v.delivered-delivered),
     tools:tools-(afterForge-afterRiver),rations:stock.rations-(rations-v.pantry.rations)
   })
+  if(v.civic.routes?.enabled){
+    // Each trade can spend only opening inventory still unallocated after
+    // the oven, caravan and specialist merchant orders.
+    const counter=v.has('market')?7:s.nearest(-1,sites(v,'market'))
+    tradeShift(s,{
+      rations:stock.rations-(rations-v.pantry.rations),honey:Math.max(0,stock.honey-(v.coop.batches-batches)),
+      tools:tools-Math.max(0,afterForge-v.pantry.tools)
+    },counter)
+  }
 }

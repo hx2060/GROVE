@@ -1,4 +1,6 @@
 import {progressUnits} from './build12'
+import {newRoutes,validRoutes} from './routes13'
+import {newLegacy,validLegacy} from './legacy13'
 import {validateLand} from './land11'
 import {validIdentity} from './identity11'
 import {validSeasons} from './seasons11'
@@ -191,4 +193,15 @@ export function checkRun(run:Run){
   people(v)
   requireData(validHousing(v),'入住与床位')
   inventory(v)
+  const {routes,legacy,free}=v.civic
+  requireData(typeof routes?.enabled==='boolean'&&routes.enabled===legacy?.enabled,'发展记录版本')
+  if(routes.enabled){
+    requireData(free?.active&&validRoutes(v),'产业与贸易路线')
+    requireData(v.frontier.grants===run.rewards.days&&validLegacy(v),'庭院与纪念物')
+  }else{
+    // Earlier releases have no such ledgers. A disabled record carrying any
+    // progress would bypass both validation and the one-time import baseline.
+    requireData(JSON.stringify(routes)===JSON.stringify(newRoutes())&&
+      JSON.stringify(legacy)===JSON.stringify(newLegacy()),'旧版发展记录')
+  }
 }

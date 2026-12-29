@@ -1,6 +1,6 @@
 # GROVE 开发指南
 
-本指南面向 v1.2.0 公开版。想把目标记录接入自己的产品，请先看[外部应用对接](INTEGRATION.md)。需要复现旧版本时看[版本索引](VERSIONS.md)。
+本指南面向 v1.3.0 公开版。想把目标记录接入自己的产品，请先看[外部应用对接](INTEGRATION.md)。需要复现旧版本时看[版本索引](VERSIONS.md)。
 
 ## 在本机验证
 
@@ -46,10 +46,12 @@ npm run preview
 | 空间与交通 | [land12](../src/land12.ts)、[streets](../src/streets.ts)、[paths10](../src/paths10.ts) | 门口可达、过桥条件、旧地址、街坊紧凑度 |
 | 排班与产出 | [labor-shift](../src/labor-shift.ts)、[labor-production](../src/labor-production.ts)、[inventory](../src/inventory.ts) | 单人 480 分钟上限、原料与工时、库存守恒 |
 | 季节、车队和订单 | [seasons11](../src/seasons11.ts)、[districts](../src/districts.ts)、[supply12](../src/supply12.ts)、[trade](../src/trade.ts) | 出发、在途、签收、库存满载和订单去重 |
+| 区域潜力和商路成交 | [routes13](../src/routes13.ts) | 路线长度、跨河门槛、人力、签收后记账 |
+| 建筑焕新和长期目标 | [legacy13](../src/legacy13.ts) | 只在新增守约记录后推进，同一班多次经过只记一次 |
 | 存档、迁移与并发 | [vault](../src/vault.ts)、[vault-check](../src/vault-check.ts)、[vault-storage](../src/vault-storage.ts) | 旧版升级、损坏拒绝、读写往返、并发版本冲突 |
 | 网页与回放 | [入口](../index.html)、[沙盘](../open/play.ts)、[样式](../open/style.css)、[replay10](../src/replay10.ts) | 缩放、切换目标、跟随工单、刷新复位 |
 
-文件名中的 10、11、12 表示模块最初引入的开发阶段，不能据此判断模块是否过时。主流程从 `begin` 和 `resolveDay` 开始。历史回归用的 `beginLegacy`、旧式 `book.settle` 和逐帧模拟不要与当前日结混用。
+文件名中的 10、11、12、13 表示模块最初引入的开发阶段，不能据此判断模块是否过时。主流程从 `begin` 和 `resolveDay` 开始。历史回归用的 `begin12`、`beginLegacy`、旧式 `book.settle` 和逐帧模拟不要与当前日结混用。
 
 ## 加一项设施时的检查顺序
 
@@ -69,6 +71,9 @@ npm run preview
 | 职业、转岗和招募 | [crew12](../tests/crew12.test.ts) |
 | 道路与地址可达 | [land12](../tests/land12.test.ts) |
 | 替代生产、运输订单与容量 | [supply12](../tests/supply12.test.ts) |
+| 商路和贸易替代 | [routes13](../tests/routes13.test.ts) |
+| 纪念物、旧屋和庭院 | [legacy13](../tests/legacy13.test.ts) |
+| 最新存档迁移与拒绝非法记录 | [vault13](../tests/vault13.test.ts) |
 | 存档完整性与备份 | [vault](../tests/vault.test.ts) |
 
 行为调整建议附地图编号、居民组、按时间排序的成绩、预期和实际结果。比较村庄差异时每次只改一个输入。统计扩建时要说明统计开工还是落成，是否包含村心、外区据点和原址改造。

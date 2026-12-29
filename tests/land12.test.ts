@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {begin,beginLegacy,rehearse} from '../src/day10'
+import {begin12 as begin,beginLegacy,rehearse} from '../src/day10'
 import {settlements,isPost,extensionStart,region} from '../src/frontier'
 import {plots,allowed} from '../src/growth'
 import {geography,surveyLand,endSurvey,commitLand,validateLand,inheritLand} from '../src/land11'

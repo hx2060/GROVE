@@ -4,6 +4,7 @@ import type {Work} from './labor'
 import {plots,designs} from './growth'
 import {valleyNames} from './facilities'
 import {extensionStart,valleyStart} from './frontier'
+import {stage} from './frontier'
 import {influences} from './identity11'
 import {lotKind,lotName} from './facilities'
 import {isShipment,storageNeed,validShipments} from './supply12'
@@ -109,6 +110,13 @@ function proposals(v:Village):Spec|undefined{
     herb:[hurt?50:8,hurt?'村民需要治疗':'照看年长体弱的村民'],
     inn:[b.beds<=n&&c.shortage>=2?55:12,'留出客房安置新住户'],
     beacon:[c.fatigue||b.waiting.includes('哨塔巡防')?36:12,'缩短巡防时间，让护林员兼顾其他岗位']
+  }
+  if(c.routes?.enabled){
+    // The raw material must already reach the village before a refit wins.
+    if(reason.fruit[0]&&v.districts[0].delivered>=4)reason.fruit=[48,'林场已有鲜果到货，晾制果脯供村民和客商']
+    if(reason.oven[0]&&v.districts[1].delivered>=8)reason.oven=[47,'为绿洲来客多备几份行粮']
+    if(reason.exchange[0]&&v.districts[2].delivered>=4)reason.exchange=[47,'雪原鱼干需要熏木，用余粮换木料']
+    if(reason.kiln[0]&&stage(v,3)===4&&mine)reason.kiln=[39,'冶炼炉需要稳定木料，集中制材']
   }
   let best:Spec|undefined,score=0
   const strongest=Math.max(...weights)

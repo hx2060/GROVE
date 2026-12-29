@@ -1,3 +1,5 @@
+import {observeRoutes} from './routes13'
+import {recordLegacy} from './legacy13'
 import {planToday,authorize} from './build12'
 import {commitLand,surveyLand,endSurvey} from './land11'
 import {beginSeason,demoClimate} from './seasons11'
@@ -23,12 +25,17 @@ import {hashSeed} from './rng'
 export function beginLegacy(seed:number,day=localDay(new Date()),people=0):Run{
   return begin(seed,day,people,false)
 }
-export function begin(seed:number,day=localDay(new Date()),people=0,live=true):Run{
+export function begin12(seed:number,day=localDay(new Date()),people=0):Run{
+  return begin(seed,day,people,true,false)
+}
+export function begin(seed:number,day=localDay(new Date()),people=0,live=true,regional=live):Run{
   const v=new Village(0,seed>>>0),book=new Journal(),rewards=new Rewards()
   // V9's constructor prepares an animation job. Shift work has its own ledger.
   for(const w of v.residents){w.job=null;w.path=[];w.elapsed=0}
   v.civic.active=true
   v.civic.free.active=live
+  v.civic.routes.enabled=regional
+  v.civic.legacy.enabled=regional
   v.civic.land.enabled=true
   setResidents(v,people)
   prepareCrew(v)
@@ -222,6 +229,7 @@ export function resolveDay(run:Run,grade:Grade,today:number,demo=false){
   v.life.day++
   beginSeason(v)
   const points=assess(v,d.day,grade)
+  if(c.routes?.enabled)observeRoutes(v)
   const requests:Bid[]=[]
   const grown=!c.free.active&&v.completeTown&&valleyBuilt(v)===12
   const before=v.expansion.lots.at(-1)
@@ -306,6 +314,7 @@ export function resolveDay(run:Run,grade:Grade,today:number,demo=false){
   r.renewals=v.renewal.used
   c.reason=c.loss||(grade==='休息'?'暂停施工，继续供给':c.reason||expansionStatus(v))
   if(ok&&f.streak===1&&v.life.day===1)c.events.push('第一份约定，林中有人安家。')
+  if(ok&&c.legacy?.enabled)recordLegacy(v)
   c.history.unshift({day:d.day,title:d.title,grade,points,note:c.reason})
   c.history.length=Math.min(c.history.length,90)
   d.result=result;book.roll(today)

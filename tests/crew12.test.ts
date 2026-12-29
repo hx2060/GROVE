@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {begin,beginLegacy} from '../src/day10'
+import {begin12 as begin,beginLegacy} from '../src/day10'
 import {prepareCrew,recruit,validHousing} from '../src/labor-crew'
 import {needsHousing,crewVacancies,inheritCrew} from '../src/crew12'
 import {Roster} from '../src/labor-shift'
