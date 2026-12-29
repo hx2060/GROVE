@@ -1,4 +1,24 @@
-# 栖木 · 溪桥农庄
+# GROVE · Living Village Simulator
+
+**GROVE — Goals and Routines for Organic Village Evolution**
+
+*Grow a village. Grow yourself.*
+
+**栖木 · 溪桥农庄**　由目标与习惯驱动的村庄自然演化。
+
+A living pixel-art village simulation where your real-world goals and daily habits shape an evolving world.
+
+This GPL edition includes the simulation core and a playable browser sandbox. It runs without the separately licensed pixel-art pack. Try a daily goal, then follow the changes in building sites, food reserves, and village life.
+
+| GROVE | 含义 |
+| --- | --- |
+| **G** · Goals | 现实目标 |
+| **R** · Routines | 日常习惯 |
+| **O** · Organic | 自然生长 |
+| **V** · Village | 村庄 |
+| **E** · Evolution | 持续演化 |
+
+## 从一片林地开始
 
 这是 v7 的独立地图沙盘和模拟核心。你可以在浏览器里从空地推进主任务，观察村民怎样分工、为什么改种、在什么地方建造，以及食物、饮水和守备怎样影响村庄。无需图片包、账号或外部 API。刷新页面会重新开始，沙盘不保存真实任务。
 
@@ -24,6 +44,18 @@ npm run dev
 每个达标日给旧村一次建设机会，并在远谷推进一道工序。旧村有 11 个地块和 14 个用途，远谷有 12 个地块和 8 类设施。地形、邻居、近期储备和种子共同影响选择。村民缺水缺粮时会不满，长期匮乏可能暂时离村，连续两次结算后仍有足够余粮和饮水就有机会回村。实际守备取决于近期记录和哨塔，失约可能造成短暂火情或库存损失。
 
 `src/journal.ts` 管理日程，`src/village.ts` 调度居民，`src/valley.ts` 管理远谷，`src/livelihood.ts` 管理民生，`src/watch.ts` 处理守备，`open/play.ts` 是沙盘界面。已有的自定义许可证图像、图像清单、画面截图、桌面组件及个人存档均不在此仓库。
+
+## 版本沿革
+
+| 版本 | 变化 |
+| --- | --- |
+| [v3](https://github.com/hx2060/GROVE/tree/snapshot-v3) | 让每日目标推动村庄建设，居民参与生产和运输 |
+| [v4 实验分支](https://github.com/hx2060/GROVE/tree/archive/v4-experiment) | 独立探索地图生成和自主规划 |
+| [v5](https://github.com/hx2060/GROVE/tree/snapshot-v5) | 让村民接力工作，按供需轮种和选址 |
+| [v5.1](https://github.com/hx2060/GROVE/tree/snapshot-v5.1) | 村民根据劳动经历提出改建建议 |
+| [v6](https://github.com/hx2060/GROVE/tree/v0.6.0) | 扩建远谷，加入民生仓、健康、离村与守备 |
+
+早期版本的原始 Git 记录未保留。v3、v4、v5、v5.1 由留存的源码整理而成，提交时间为本次归档时间。各快照的 README 记录了移除第三方美术依赖所做的适配。
 
 ## 许可
 
