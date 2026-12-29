@@ -1,3 +1,4 @@
+import {stage} from './frontier'
 import type {ValleyKind} from './valley'
 import type {Village,Worker} from './village'
 import type {Result} from './journal'
@@ -61,6 +62,10 @@ function eat(v:Village){
 }
 function provisionDay(v:Village){
   const mouths=v.team.length
+  if(stage(v,0)===4)deposit(v,'fruit',2)
+  if(stage(v,1)===4)deposit(v,'water',4)
+  if(stage(v,2)===4)deposit(v,'fish',2)
+  if(stage(v,3)===4&&v.life.day%3===0)v.pantry.tools=Math.min(36,v.pantry.tools+6)
   deposit(v,'fruit',3*valleyCount(v,'garden'))
   deposit(v,'water',4*valleyCount(v,'cistern'))
   if(v.climate?.weather==='雨')deposit(v,'water',mouths)
