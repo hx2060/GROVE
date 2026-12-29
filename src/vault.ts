@@ -4,13 +4,17 @@ import {Rewards} from './calendar'
 import {newCivic,type Run} from './civic'
 import {inheritLand} from './land11'
 import {migrate9} from './vault-migrate'
+import {newShipments} from './supply12'
+import {inheritCrew} from './crew12'
+import {progressUnits} from './build12'
+import {newFree} from './free12'
 import {checkRun} from './vault-check'
 import {commitSlot} from './vault-storage'
 export {readSlot,revisionChannel,type Slot} from './vault-storage'
 
 // File versions, map generation and the legacy Village schema are independent.
 // Only the v9 migration may interpret an array offset as someone's identity.
-const envelope={format:'GROVE',version:11,mapVersion:2}
+const envelope={format:'GROVE',version:12,mapVersion:3}
 const maxFile=6*1024*1024
 type FileData=typeof envelope & {
   snapshot:{world:ReturnType<Village['snapshot']>['world'],residents:Worker[],order:string[]}
@@ -77,17 +81,32 @@ function decodeFile(raw:string,allowOld:boolean):Run{
     if(!data||typeof data!=='object')throw Error('无法识别的存档。')
     const legacy=!Object.hasOwn(data,'version')&&!Object.hasOwn(data,'format')
     const native=data.format===envelope.format&&data.version===envelope.version&&data.mapVersion===envelope.mapVersion
+    const eleven=data.format===envelope.format&&data.version===11&&data.mapVersion===2
     const prior=data.format===envelope.format&&data.version===10&&data.mapVersion===1
-    if(!native&&!((legacy||prior)&&allowOld))throw Error('存档或地图版本不受支持。')
+    if(!native&&!((legacy||prior||eleven)&&allowOld))throw Error('存档或地图版本不受支持。')
     const run=legacy?migrate9(data):restore(data)
-    if(!native){
-      const v=run.v,c=v.civic,blank=newCivic()
+    const v=run.v,c=v.civic
+    if(native&&typeof c.free?.active!=='boolean'||(prior||eleven)&&Object.hasOwn(c,'free'))throw Error('村庄开发记录版本不匹配。')
+    if(!native&&!eleven){
+      const blank=newCivic()
       if(prior&&['identity','land','industry','seasons'].some(k=>Object.hasOwn(c,k)))throw Error('旧档含新版记录，拒绝降级。')
       c.identity=blank.identity;c.seasons=blank.seasons;c.industry=blank.industry
-      inheritLand(v)
+      inheritLand(v,legacy)
       if(prior)c.events.push('从 v10 副本迁入。已建地块保留原址，新项目由居民重新评估。')
     }
     checkRun(run)
+    if(!native){
+      const free=c.free=newFree()
+      free.active=true;free.since=v.frontier.grants;free.from=progressUnits(v)
+      free.carried=c.pending[0]+c.pending[1]
+      c.pending[0]=free.carried;c.pending[1]=0
+      free.wish=v.valley.choice?.kind??''
+      v.valley.choice=null
+      inheritCrew(v)
+      free.shipments=newShipments(v)
+      c.events.push('迁入自主村庄，原有住户与工地保留，旧工程机会已合并。')
+      checkRun(run)
+    }
     return run
   }catch(error){
     if(error instanceof TypeError||error instanceof SyntaxError||error instanceof RangeError)

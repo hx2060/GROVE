@@ -2,15 +2,16 @@ import {geography,orientation} from './land11'
 import {dist,postStart,stage} from './frontier'
 import {corridor} from './corridors'
 import type {Village} from './village'
-import type {ValleyKind} from './facilities'
+import type {ValleyKind,Craft} from './facilities'
+import {edgeSites,localScore} from './land12'
 import {hashSeed} from './rng'
 import {plannedLength,walkLength} from './paths10'
 import {neighbors,flourTrip} from './affinity10'
 
-import {address,bank,cardinal,town,connect,fits,roadLength,type Parcel} from './parcel-links'
+import {address,bank,cardinal,town,connect,fits,wardFits,roadLength,type Parcel} from './parcel-links'
 export {front,extensionPaths,type Parcel} from './parcel-links'
 
-export function nextParcel(v:Village,kind:ValleyKind):Parcel|undefined{
+export function nextParcel(v:Village,kind:ValleyKind|Craft):Parcel|undefined{
   const g=geography(v),lots=v.expansion.lots
   const occupied=town(g,lots),seen=new Set<string>()
   let best:Parcel|undefined,winner=-Infinity
@@ -19,6 +20,26 @@ export function nextParcel(v:Village,kind:ValleyKind):Parcel|undefined{
   const flour=fit&&kind==='mill'?flourTrip(v,(a,b)=>walkLength(v,a,b)):undefined
   const freight=fit&&(kind==='market'||kind==='granary')?
     g.gates.flatMap((_,i)=>stage(v,i)===4?[i]:[]):[]
+  if(v.civic?.free?.active){
+    const queue=edgeSites(g).map(site=>({
+      p:site.street!,
+      score:localScore(site,kind)+hashSeed(v.seed+'/'+v.civic.identity.people+'/'+kind+'/'+address(site.p))%26
+    })).sort((a,b)=>b.score-a.score)
+    // Use physical travel time for the finalists, including the walk from
+    // the camp when the entire settlement is a single tent.
+    for(const {p,score} of queue){
+      const length=(id:number)=>plannedLength(v,p,id)
+      const travel=length(-1)
+      if(!Number.isFinite(travel))continue
+      const bonus=fit?fit(kind,length).score:0
+      const shorter=flour?Math.max(0,flour.distance-length(flour.to))*.25:0
+      const access=freight.length?-Math.min(...freight.map(i=>length(postStart+i)-corridor(g,i).length))*.065:0
+      const value=score+access+shorter+bonus*1.35-travel*.065
+      if(value>winner){winner=value;best=p}
+      if(!flour&&score+38<winner)break
+    }
+    return best
+  }
   for(const old of occupied.values())for(const [dc,dr] of cardinal){
     const col=old.col+dc,row=old.row+dr,key=col+','+row
     if(occupied.has(key)||seen.has(key)||bank(col)!==bank(old.col))continue
@@ -53,6 +74,11 @@ export function validParcel(v:Village,index:number){
   const expected=g.parcel(p.col,p.row)
   if(p.x!==expected.x||p.y!==expected.y)return false
   const occupied=town(g,lots.slice(0,index))
+  if(v.civic?.free?.active){
+    if(p.col===2&&p.row===0||!v.connected&&bank(p.col))return false
+    if(p.via!==undefined&&(typeof p.via!=='string'||!occupied.has(p.via)))return false
+    return !occupied.has(address(p))&&(fits(g,p)||wardFits(g,p))&&!!connect(g,p,occupied)
+  }
   return !occupied.has(address(p))&&fits(g,p)&&!!connect(g,p,occupied)
 }
 

@@ -1,9 +1,10 @@
 import type {Village} from './village'
-import {region,type Region} from './frontier'
+import {region,onHomeBank,type Region} from './frontier'
 import {plots} from './growth'
 import {address,wardFits,type Parcel} from './parcel-links'
 import {influences} from './identity11'
 import {hashSeed} from './rng'
+import {freeGeography} from './land12'
 
 /** IDs are stable job references, never a row/column reservation. Only a
  * successful first visit fixes a parcel. Extensions already own addresses. */
@@ -17,10 +18,35 @@ function occupiedIds(v:Village){
     ...v.valley.lots.map(l=>plots.length+l.plot)
   ])
 }
-export function inheritLand(v:Village){
+export function inheritLand(v:Village,legacy=false){
   const g=region(v.seed)
-  v.civic.land={...newLand(),enabled:true}
-  for(const id of occupiedIds(v))v.civic.land.plots[id]={...g.lots[id]}
+  const saved=v.civic.land={...newLand(),enabled:true}
+  const move:number[]=[]
+  for(const id of occupiedIds(v)){
+    const p=g.lots[id]
+    if(legacy&&!v.connected&&id>=plots.length&&p.col>=2)move.push(id)
+    else saved.plots[id]={...p}
+  }
+  // v9 chose valley jobs without testing the river. Keep each job and its
+  // progress, moving only stranded sites onto the nearest usable street.
+  if(!legacy||v.connected)return
+  const taken=[{...g.hub,col:0,row:0},...saved.plots.filter((p):p is Parcel=>!!p),...v.expansion.lots]
+  const used=new Set(taken.map(address))
+  for(const id of move){
+    let best:Parcel|undefined,score=-Infinity
+    for(const from of taken)for(const p of neighbourhood(g,from)){
+      if(p.col>0||used.has(address(p)))continue
+      const edges=taken.filter(t=>Math.abs(t.col-p.col)+Math.abs(t.row-p.row)===1).length
+      const value=edges*1.4-Math.hypot(p.col,p.row)
+      if(edges&&value>score){score=value;best=p}
+    }
+    if(!best)throw Error('旧河谷工地暂时无法接入营地一侧的街道。')
+    saved.plots[id]={...best}
+    taken.push(best);used.add(address(best))
+  }
+  if(move.length)v.civic.events.push('将 '+move.length+' 处过河工地移回营地一侧，保留原有用途与工序。')
+  if(v.frontier.order.some(i=>!onHomeBank(g,g.gates[i])))
+    v.civic.events.push('保留对岸站点，主桥通行后恢复往来。')
 }
 export function validateLand(v:Village){
   const saved=v.civic.land
@@ -31,8 +57,12 @@ export function validateLand(v:Village){
     if(!p||![p.col,p.row,p.x,p.y].every(Number.isSafeInteger)||Math.abs(p.col)>40||Math.abs(p.row)>40)return false
     const ref=g.parcel(p.col,p.row),key=address(p)
     if(p.x!==ref.x||p.y!==ref.y||used.has(key))return false
-    if((id===3)!==(key==='2,0')||id===6&&(p.col!==2||Math.abs(p.row)!==1))return false
-    if(id===1&&p.col!==1||id===7&&p.col!==1&&p.col!==2)return false
+    if((id===3)!==(key==='2,0')||id===1&&p.col!==1)return false
+    if(v.civic?.free?.active){
+      if(id!==3&&!v.connected&&p.col>=2)return false
+      if(id===6&&(!p.row||p.col!==1&&p.col!==2))return false
+      if(v.expansion.lots.some(l=>address(l)===key))return false
+    }else if(id===6&&(p.col!==2||Math.abs(p.row)!==1)||id===7&&p.col!==1&&p.col!==2)return false
     // The old edition allowed a few narrowly spaced dock / cargo sites.
     if(address(g.lots[id])!==key&&!wardFits(g,p))return false
     used.add(key)
@@ -191,10 +221,12 @@ export function geography(v:Village):Region{
   if(!v.civic?.land?.enabled)return region(v.seed)
   const plan=plans.get(v)
   if(plan?.day===v.life.day)return plan.view
-  const stamp=[v.seed,v.civic.identity?.days,v.civic.points,v.layout,v.site?.plot,v.valley.lots.length].join('/')
+  const free=v.civic?.free?.active
+  const stamp=[v.seed,v.civic.identity?.days,v.civic.points,v.layout,v.site?.plot,v.valley.lots.length,
+    free?'v12/'+v.expansion.lots.map(p=>address(p)+'@'+(p.via??'')).join(';'):''].join('/')
   let sample=previews.get(v)
   if(sample?.stamp!==stamp){
-    sample={stamp,view:propose(v,region(v.seed))}
+    sample={stamp,view:free?freeGeography(v,region(v.seed)):propose(v,region(v.seed))}
     previews.set(v,sample)
   }
   return sample.view
@@ -207,6 +239,8 @@ export function surveyLand(v:Village){
 export function endSurvey(v:Village){plans.delete(v)}
 export function commitLand(v:Village,id:number){
   if(!v.civic.land.enabled||id<0||id>=count||v.civic.land.plots[id])return
-  v.civic.land.plots[id]={...geography(v).lots[id]}
+  const view=geography(v)
+  if(view.unavailable?.has(id))throw new Error('这处工程暂时缺少可达地块。')
+  v.civic.land.plots[id]={...view.lots[id]}
   previews.delete(v)
 }

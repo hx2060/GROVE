@@ -1,7 +1,7 @@
 import {dist,type XY,type Region} from './frontier'
 import {corridor} from './corridors'
 
-export type Parcel=XY & {col:number,row:number}
+export type Parcel=XY & {col:number,row:number,via?:string}
 type Addresses=Map<string,Parcel>
 export const address=(p:Parcel)=>p.col+','+p.row
 export const cardinal=[[0,1],[0,-1],[1,0],[-1,0]]
@@ -9,7 +9,7 @@ export const bank=(col:number)=>col>=2
 export const front=(g:Region,l:Parcel)=>({x:l.x,y:g.lane(l.row,l.x)})
 export const town=(g:Region,others:Parcel[]):Addresses=>{
   const plots=new Map<string,Parcel>()
-  for(const p of [...g.lots,{...g.hub,col:0,row:0},...others])plots.set(address(p),p)
+  for(const p of [...(g.deeds??g.lots),{...g.hub,col:0,row:0},...others])plots.set(address(p),p)
   return plots
 }
 
@@ -101,7 +101,7 @@ export function connect(g:Region,p:Parcel,occupied:Addresses):XY[]|undefined{
   const start=front(g,p),routes:XY[][]=[]
   for(const [dc,dr] of cardinal){
     const q=occupied.get((p.col+dc)+','+(p.row+dr))
-    if(!q||bank(q.col)!==bank(p.col))continue
+    if(!q||bank(q.col)!==bank(p.col)||p.via!==undefined&&p.via!==address(q))continue
     const end=front(g,q)
     if(!dr)routes.push([start,end])
     else for(const side of [-1,1]){

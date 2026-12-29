@@ -1,9 +1,9 @@
 import type {Village} from './village'
 import {extensionStart,valleyStart} from './frontier'
-import {benefit} from './inventory'
-import type {ValleyKind} from './facilities'
+import {dispatch,isShipment} from './supply12'
+import {lotKind,type ValleyKind} from './facilities'
 import {plots,type Design} from './growth'
-import {deposit,supplies,withdraw} from './inventory'
+import {benefit,deposit,supplies,withdraw} from './inventory'
 import {cropYield,pollinationBonus} from './affinity10'
 import {receiveFodder} from './economy'
 import {observeNeed} from './renewal'
@@ -18,35 +18,55 @@ function workplace(v:Village,signal:'nursery'|'repair'|'caravan'|'guest'){
 }
 export function sites(v:Village,kind:ValleyKind){
   const ids=v.valley.lots.filter(l=>l.kind===kind&&l.stage===4).map(l=>valleyStart+l.plot)
-  v.expansion.lots.forEach((l,i)=>{if(l.kind===kind&&l.phase===4)ids.push(extensionStart+i)})
+  v.expansion.lots.forEach((l,i)=>{if(l.phase===4&&!isShipment(l.signal)&&lotKind(l)===kind)ids.push(extensionStart+i)})
   return ids
 }
 function site(v:Village,kind:Design){
   const plot=v.built.find(l=>l.design===kind)?.plot
-  return plot===undefined?-1:plots.indexOf(plot)
+  if(plot!==undefined)return plots.indexOf(plot)
+  if(!v.civic?.free?.active)return -1
+  const i=v.expansion.lots.findIndex(l=>l.phase===4&&!isShipment(l.signal)&&lotKind(l)===kind)
+  return i<0?-1:extensionStart+i
 }
 
 export function gather(s:Roster,urgent:boolean){
   const v=s.v,n=v.team.length,need=demand(v)
   const pools=sites(v,'cistern')
   if(v.has('brook'))pools.unshift(1)
-  const {food,water,waterCap}=supplies(v)
-  const threshold=urgent?need.water:Math.min(waterCap,v.completeTown?3*need.water+2:2*need.water)
+  const {food,water,waterCap}=supplies(v),free=v.civic.free?.active
+  const incoming=free?v.districts[1].cargo:0
+  const threshold=urgent?need.water:Math.min(Math.max(need.water,waterCap-incoming),free||v.completeTown?3*need.water+2:2*need.water)
   const spring=workshop(v,'spring')
   if(spring&&pools.includes(spring.id))pools.sort((a,b)=>Number(b===spring.id)-Number(a===spring.id))
   const size=v.renewal.built.well?8:6
-  const trips=pools.length?Math.max(1,Math.ceil((threshold-water)/size)):1
+  const trips=pools.length||free?Math.max(1,Math.ceil((threshold-water)/(pools.length?size:3))):1
   if(water<threshold){
     for(let i=0;i<trips;i++){
+      if(free&&v.life.stock.water>=threshold)break
       const from=pools.length?pools[i%pools.length]:-1
-      const trip=s.book({from,to:-1,role:'农人',kind:'fill',task:from===-1?'营地取泉水':'提水入仓',cargo:'饮水',minutes:from===-1?52:67})
+      const trip=s.book({from,to:-1,role:'农人',kind:'fill',task:from===-1?'营地取泉水':'提水入仓',cargo:'饮水',minutes:from===-1?(free?80:52):67})
       if(!trip)break
       const add=levelOf(v,from,'spring')
-      deposit(v,'water',from===-1?3:size+add)
+      const amount=from===-1?3:size+add
+      deposit(v,'water',free&&!urgent?Math.min(amount,waterCap-incoming-v.life.stock.water):amount)
       if(add)useWorkshop(v,from,'spring')
-      if(v.renewal.built.well)v.renewal.built.well.uses++
+      if(v.renewal.built.well&&(!free||from>=0))v.renewal.built.well.uses++
       else if(from===1)observeNeed(v,'well',v.team.find(w=>w.name===trip.name)!)
     }
+  }
+  if(free){
+    // Keep the first households alive even if they choose a craft before
+    // farming. Gathering burns scarce time. The forest cannot substitute
+    // for an entire winter's output once the village has grown.
+    const next=demand(v,n+1)
+    const target=urgent?need.food:Math.min(need.food+next.food+1,food+harvestRoom(v))
+    const taken=v.civic.orders.filter(o=>o.task==='采集营地野果').length
+    const limit=Math.max(2,Math.ceil(n/3))-taken
+    for(let i=0;i<limit&&food+3*i<target;i++){
+      if(!s.book({to:-1,role:'护林员',kind:'pick',task:'采集营地野果',cargo:'野果',minutes:85}))break
+      if(!storeHarvest(v,'fruit',3))break
+    }
+    return
   }
   if((urgent||!v.has('brook'))&&food<(urgent?need.food:2*n)&&s.book({to:-1,role:'护林员',kind:'pick',task:'采集营地野果',cargo:'野果',minutes:50}))deposit(v,'fruit',3)
 }
@@ -74,7 +94,10 @@ function harvest(s:Roster){
   if(v.has('brook'))reservoirs.push(1)
   const greenhouse=workshop(v,'glass')
   if(greenhouse)fields.sort((a,b)=>Number(b===greenhouse.id)-Number(a===greenhouse.id))
+  const free=v.civic.free?.active
   const storage=[-1,...sites(v,'granary')]
+  if(free&&v.owns('granary'))storage.push(0)
+  if(free&&v.connected)storage.push(3)
   const rain=v.climate?.weather==='雨',early=v.climate?.season==='冬'
   const nursery=workplace(v,'nursery')
   if(early&&nursery>=0)fields.sort((a,b)=>Number(b===nursery)-Number(a===nursery))
@@ -82,13 +105,13 @@ function harvest(s:Roster){
   // journey uses real paths. Rain waives the trip but never the farm labour.
   for(const field of fields){
     if(harvestRoom(v)===0){
-      if(v.stock.length>=v.capacity)break
+      if(v.stock.length>=v.capacity||free&&!v.connected)break
       if(field>=valleyStart)continue
     }
     const start=rain?field:s.nearest(field,reservoirs)
     const kind=field===1?'小麦':field===2?v.crops[1]:field===5?'南瓜':'蔬菜'
     const job=s.book({from:start,to:field,role:'农人',kind:'harvest',task:(rain?'雨后收获':'灌溉收获')+kind,
-      cargo:rain?'':'灌溉水',minutes:early?214:177})
+      cargo:rain?'':'灌溉水',minutes:(early?214:177)+(free&&!rain&&start===-1?35:0)})
     if(!job)continue
     v.harvested++
     const item=field>=valleyStart?'fruit':'grain'
@@ -109,7 +132,7 @@ function harvest(s:Roster){
     if(to!==field&&s.book({from:field,to,role:'搬运工',kind:'store',task:'运回'+kind,cargo:kind,minutes:44,notBefore:job.finish})){
       // The field retains the ordinary share. Packing adds the last basket.
       storeHarvest(v,item,1)
-      if(field<valleyStart&&v.stock.length<v.capacity)v.stock.push(kind)
+      if((field<valleyStart||free&&v.connected)&&v.stock.length<v.capacity)v.stock.push(kind)
     }
   }
   const orchard=site(v,'orchard'),apiary=site(v,'apiary')
@@ -117,7 +140,12 @@ function harvest(s:Roster){
     const harvest=Math.round(4*(1+pollinationBonus(v)))
     const reserve=Number(v.pantry.apples<16)
     v.pantry.apples+=reserve
-    storeHarvest(v,'fruit',harvest-reserve)
+    const fruit=storeHarvest(v,'fruit',harvest-reserve)
+    // An orchard can supply an agricultural shipment without a wheat plot.
+    // Only a spare basket, after local food needs, may go into transit.
+    if(free&&v.connected&&fruit&&v.stock.length<v.capacity&&supplies(v).food>2*demand(v).food){
+      withdraw(v,'fruit',1);v.stock.push('苹果')
+    }
   }
   if(apiary>=0&&v.pantry.honey<16&&s.book({from:apiary,to:-1,role:'园丁',kind:'honey',task:'收蜜送仓',cargo:'蜂蜜',minutes:98}))v.pantry.honey++
 }
@@ -134,7 +162,10 @@ function craft(s:Roster,stock:ReturnType<typeof shelves>,woodReady:number){
   const bakery=oven?.id??site(v,'bakery'),mills=sites(v,'mill')
   if(v.has('hill'))mills.push(5)
   const forge=site(v,'forge'),pit=hearth?.id??(forge>=0?forge:v.has('hill')?5:-1)
-  const mill=s.nearest(bakery,mills)
+  const free=c.free?.active
+  const handmill=free&&bakery>=0&&!mills.length
+  const mill=handmill?bakery:s.nearest(bakery,mills)
+  const campOven=free&&bakery<0&&mill>=0
   // Goods are available at the village warehouse only after a truck signs
   // in. A basic hearth can provide a small batch if the grove chose a bakery.
   let ingotReady=0,flourReady=0,rackReady=0
@@ -159,24 +190,24 @@ function craft(s:Roster,stock:ReturnType<typeof shelves>,woodReady:number){
       c.events.push('交付工具，可再使用 '+uses+' 次')
     }
   }
-  if(mills.length&&stock.grain>0&&v.life.stock.grain>1&&supplies(v).food>=demand(v).food+1&&p.flour<24){
-    const from=s.nearest(mill,[-1,...sites(v,'granary')])
-    const job=s.book({from,to:mill,role:'匠人',kind:'mill',task:'领谷磨粉',cargo:'谷物',minutes:105})
+  if((mills.length||handmill)&&stock.grain>0&&v.life.stock.grain>1&&supplies(v).food>=demand(v).food+1&&p.flour<24){
+    const from=s.nearest(mill,[-1,...sites(v,'granary'),...(free&&v.owns('granary')?[0]:[]),...(free&&v.connected?[3]:[])])
+    const job=s.book({from,to:mill,role:'匠人',kind:'mill',task:handmill?'烤坊手磨谷物':'领谷磨粉',cargo:'谷物',minutes:handmill?174:105})
     if(job){
       if(!p.flour)flourReady=job.finish
       withdraw(v,'grain',1);p.flour++;v.flour++
     }
   }
-  if(!v.coop.rack&&bakery>=0&&p.flour&&p.rations<=26){
+  if(!v.coop.rack&&(bakery>=0||campOven)&&p.flour&&p.rations<=26){
     const trip=s.book({from:mill,to:bakery,role:'搬运工',kind:'collect',notBefore:flourReady,task:'送粉到炉前',cargo:'面粉',minutes:36})
     if(trip){
       rackReady=trip.finish;p.flour--;v.coop.carried++;v.coop.rack=trip.name
     }
   }
-  if(bakery>=0&&v.coop.rack&&p.rations<=26){
-    const batch=s.book({from:bakery,to:-1,role:'匠人',kind:'bake',notBefore:rackReady,task:'烘焙面包送仓',cargo:'面包',minutes:119})
+  if((bakery>=0||campOven)&&v.coop.rack&&p.rations<=26){
+    const batch=s.book({from:bakery,to:-1,role:'匠人',kind:'bake',notBefore:rackReady,task:campOven?'营地炉火烤饼':'烘焙面包送仓',cargo:'面包',minutes:campOven?179:119})
     if(batch){
-      let count=2+(oven?.level??0)
+      let count=(campOven?1:2)+(oven?.level??0)
       if(oven)useWorkshop(v,bakery,'oven')
       if(stock.apples){p.apples--;count++}
       if(stock.honey){p.honey--;count++}
@@ -195,8 +226,12 @@ function craft(s:Roster,stock:ReturnType<typeof shelves>,woodReady:number){
 
 function river(s:Roster,stock:ReturnType<typeof shelves>){
   const v=s.v
+  const free=v.civic.free?.active
+  const market=v.has('market')?7:free&&v.has('pier')?s.nearest(6,sites(v,'market')):-1
   const manifest=['produce','fish','wool'] as const
-  const ready=manifest.every(tag=>v.ship.hold.includes(tag)||shore(v,tag)>0)
+  const offered=manifest.filter(tag=>v.ship.hold.includes(tag)||shore(v,tag)>0)
+  const load=free?2:3
+  const ready=offered.length>=load
   let hayReady=0
   if(v.connected&&stock.crates){
     const cart=s.book({from:-1,to:3,role:'搬运工',kind:'deliver',task:'送农货到西仓',cargo:v.stock[0],minutes:50})
@@ -206,7 +241,7 @@ function river(s:Roster,stock:ReturnType<typeof shelves>){
       v.delivered++
     }
   }
-  if(v.has('meadow')){
+  if(v.has('meadow')&&(!free||v.connected)){
     if(!v.hay){
       const job=s.book({to:3,role:'牧人',kind:'cut',task:'河边割草',cargo:'草料',minutes:91})
       if(job){hayReady=job.finish;v.hay++;observeNeed(v,'hay',v.team.find(w=>w.name===job.name)!)}
@@ -216,26 +251,28 @@ function river(s:Roster,stock:ReturnType<typeof shelves>){
     }
   }
   if(v.has('pier')){
-    const job=s.book({from:6,to:v.has('market')?7:3,role:'渔夫',kind:'fish',task:'钓鱼上岸',cargo:'鲜鱼',minutes:v.renewal.built.net?108:165})
+    const job=s.book({from:6,to:market>=0?market:free&&!v.connected?-1:3,role:'渔夫',kind:'fish',task:'钓鱼上岸',cargo:'鲜鱼',minutes:v.renewal.built.net?108:165})
     if(job){
-      storeHarvest(v,'fish',2);v.caught++
-      if(v.has('market'))v.marketFish++
+      const sell=market>=0&&(!free||supplies(v).food>=demand(v).food)
+      storeHarvest(v,'fish',free&&sell?1:2);v.caught++
+      if(sell)v.marketFish++
       if(v.renewal.built.net)v.renewal.built.net.uses++
       else observeNeed(v,'net',v.team.find(w=>w.name===job.name)!)
     }
   }
-  if(!v.trading||!ready)return
+  if(!v.trading||!ready||free&&(!v.connected||!v.has('pier')||market<0))return
   const quay=workshop(v,'pier')
-  const choices=[{tag:'produce',role:'搬运工',id:3,name:'农货'},{tag:'fish',role:'渔夫',id:7,name:'鲜鱼'},
+  const choices=[{tag:'produce',role:'搬运工',id:3,name:'农货'},{tag:'fish',role:'渔夫',id:market,name:'鲜鱼'},
     {tag:'wool',role:'牧人',id:4,name:'羊毛'}] as const
   for(const g of choices){
-    if(v.ship.hold.includes(g.tag))continue
+    if(!offered.includes(g.tag)||v.ship.hold.includes(g.tag))continue
     if(!s.book({from:g.id,to:6,role:g.role,kind:'board',task:g.name+'装船',cargo:g.name,minutes:55-10*(quay?.level??0)}))continue
     if(quay)useWorkshop(v,quay.id,'pier')
     v.ship.phase='moored'
     v.ship.hold.push(g.tag)
   }
-  if(v.ship.hold.length===3){
+  if(v.ship.hold.length>=load){
+    if(free)for(const k of v.ship.hold)v.civic.free.shipments.shipped[k]++
     v.ship.voyages++
     v.ship.hold=[];v.ship.phase='waiting';v.ship.ticks=0
   }
@@ -249,7 +286,7 @@ function spendSurplus(s:Roster){
 }
 function service(s:Roster,openingBread:number){
   const v=s.v,b=v.civic.labor
-  for(const id of sites(v,'market')){
+  for(const id of [...sites(v,'market'),...(v.civic.free?.active&&v.has('market')?[7]:[])]){
     const {water,food}=supplies(v),need=demand(v)
     const grain=food<need.food&&water>=need.water+2&&s.onHand('water')>=2
     const drink=water<need.water&&food>=need.food+2
@@ -305,10 +342,19 @@ function service(s:Roster,openingBread:number){
 }
 
 export function operate(s:Roster,woodReady:number){
-  const stock=shelves(s.v)
+  const v=s.v,stock=shelves(v)
   harvest(s)
   gather(s,false)
+  const tools=v.pantry.tools
   craft(s,stock,woodReady)
+  const delivered=v.delivered,voyages=v.ship.voyages,afterForge=v.pantry.tools
   river(s,stock)
+  const rations=v.pantry.rations,afterRiver=v.pantry.tools
   service(s,stock.rations)
+  // Same-shift production is not for export. Deduct the old stock used
+  // by the west bank, the shepherd or the caravan before offering a deal.
+  if(v.civic.free?.active)dispatch(s,{
+    voyages,crates:stock.crates-(v.delivered-delivered),
+    tools:tools-(afterForge-afterRiver),rations:stock.rations-(rations-v.pantry.rations)
+  })
 }

@@ -74,8 +74,9 @@ function explain(id:Upgrade,n:number){
 }
 export function renewalOffers(v:Village){
   const offers:(Proposal & {count:number,score:number})[]=[]
-  if(!v.completeTown||v.renewal.site)return offers
+  if((!v.civic?.free?.active&&!v.completeTown)||v.renewal.site)return offers
   for(const id of upgradeIds){
+    if(v.civic?.free?.active&&(id==='well'&&!v.has('brook')||id==='net'&&!v.has('pier')||id==='hay'&&!v.has('meadow')))continue
     const {count,proposer,last}=v.renewal.seen[id]
     if(!proposer||v.renewal.built[id])continue
     const {target,trait}=upgrades[id]

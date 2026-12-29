@@ -1,8 +1,8 @@
 // Reads and writes use a single object store. A successful put request alone
 // is insufficient: only transaction completion acknowledges the new revision.
 export type Slot={rev:number,raw:string|null,backup:string|null}
-export const revisionChannel='grove-v11-revision'
-const database='grove-v11',store='saves',slot='home'
+export const revisionChannel='grove-v12-revision'
+const database='grove-v12',store='saves',slot='home'
 const blank=():Slot=>({rev:0,raw:null,backup:null})
 
 function openDB():Promise<IDBDatabase>{

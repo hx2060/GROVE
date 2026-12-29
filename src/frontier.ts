@@ -1,7 +1,7 @@
 import {SeededRng,hashSeed} from './rng'
 import {plots,designs} from './growth'
 import type {Village} from './village'
-import {valleyNames,lotName} from './facilities'
+import {valleyNames,lotName,lotKind} from './facilities'
 
 import {corridor} from './corridors'
 import {geography as villageMap} from './land11'
@@ -152,7 +152,9 @@ export function geography(seed:number){
   const gates=rotations.sort((a,b)=>travel(a)-travel(b))[0]
   return {width,height,hub,center,side,seed,stations,gates,lots,biome,shore,lane,column,river,lakes,parcel,groves}
 }
-export type Region=ReturnType<typeof geography> & {terrain?:Region}
+// In a free settlement the logical addresses also hold competing bids.
+// Only deeds are physically present and can serve as street connections.
+export type Region=ReturnType<typeof geography> & {terrain?:Region,deeds?:ReturnType<typeof geography>['lots'],unavailable?:Set<number>}
 // A comparison can pan over several seeds. Keep immutable terrain per seed
 // separate from each village's address book, including transit corridors.
 const terrainCache=new Map<number,Region>()
@@ -235,7 +237,7 @@ export function settlements(v:Village,g=villageMap(v)){
   }
   for(let i=0;i<4;i++)if(stage(v,i))list.push({...g.stations[i],id:postStart+i,name:outposts[i],kind:outpostKinds[i],phase:stage(v,i),variant:i})
   for(const [i,l] of (v.expansion?.lots??[]).entries()){
-    list.push({...l,id:extensionStart+i,kind:l.kind,name:lotName(l),phase:l.phase,variant:(v.seed+i*3)%4})
+    list.push({...l,id:extensionStart+i,kind:lotKind(l),name:lotName(l),phase:l.phase,variant:(v.seed+i*3)%4})
   }
   return list
 }

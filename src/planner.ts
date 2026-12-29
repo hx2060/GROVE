@@ -11,7 +11,7 @@ import {supplies} from './inventory'
 
 // The street and map tooltips describe the same shifts as labor-production.
 export const designEffects:Record<Design,string>={
-  lodge:'护林员可在木场更快修枝，木料用于施工和冶炼。',
+  lodge:'提供两张床位，护林员可在木场更快修枝，木料用于施工和冶炼。',
   granary:'装箱农货的货栈上限由 24 箱增至 40 箱，通桥后可转运到西仓。',
   wheat:'农人提水、灌溉、收麦。安排搬运可多收一份，谷物可磨粉。',
   garden:'农人先种甘蓝，牧场缺草时可改种胡萝卜。雨天免去提水路程。',
@@ -19,11 +19,11 @@ export const designEffects:Record<Design,string>={
   bridge:'西仓收取过桥农货，村民可去对岸建设、巡防和通商。',
   pen:'牧人从西仓领草料喂羊剪毛，缺草时要先派人割草。',
   mill:'农人兼管南瓜地，匠人可从最近的粮仓领谷磨粉。',
-  wharf:'渔夫轮班钓鱼送仓，有鱼摊后还能为商船供货。',
-  stall:'渔夫可将鲜鱼送上摊位，凑齐农货、鲜鱼和羊毛后分别装船。',
+  wharf:'钓鱼可以直接送营地。市集开张后，富余鲜鱼可留给商船。',
+  stall:'鲜鱼送上摊位后，可与农货或羊毛搭配装船，两类货物即可起航。',
   orchard:'园丁采果送仓，附近有蜂场时可多收苹果。',
   apiary:'蜜蜂可为邻近果园授粉，园丁收蜜后可供面包坊使用。',
-  bakery:'搬运工送粉，匠人烤面包送仓。每批两个，苹果和蜂蜜各可再添一个。',
+  bakery:'缺磨坊时可在烤坊手磨面粉，耗时较长。每批烤两个，苹果和蜂蜜各可再添一个。',
   forge:'匠人消耗 2 份矿石和 1 份木料炼成一锭铁，再锻成能用 12 次的工具。'
 }
 export type Proposal=Deed & {score:number,tradeoff:string}

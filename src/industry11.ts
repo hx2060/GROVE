@@ -5,7 +5,8 @@ import {plots,designs} from './growth'
 import {valleyNames} from './facilities'
 import {extensionStart,valleyStart} from './frontier'
 import {influences} from './identity11'
-import {lotName} from './facilities'
+import {lotKind,lotName} from './facilities'
+import {isShipment,storageNeed,validShipments} from './supply12'
 import {hashSeed} from './rng'
 import {supplies,benefit} from './inventory'
 
@@ -46,7 +47,7 @@ export function newIndustry(){
 function places(v:Village){
   const out:Place[]=v.built.map(l=>({id:plots.indexOf(l.plot),kind:l.design,name:designs[l.design].name}))
   for(const l of v.valley.lots)if(l.stage===4)out.push({id:valleyStart+l.plot,kind:l.kind,name:valleyNames[l.kind]})
-  v.expansion.lots.forEach((l,i)=>{if(l.phase===4)out.push({id:extensionStart+i,kind:l.kind,name:lotName(l)})})
+  v.expansion.lots.forEach((l,i)=>{if(l.phase===4&&!isShipment(l.signal))out.push({id:extensionStart+i,kind:lotKind(l),name:lotName(l)})})
   return out
 }
 export function refitAt(v:Village,id:number):Change|undefined{
@@ -88,22 +89,23 @@ function proposals(v:Village):Spec|undefined{
   const c=v.civic,h=c.industry,f=v.frontier,n=v.team.length
   if(n<3||f.grants-h.last<Math.max(3,7-Math.floor(f.streak/7)))return
   const weights=influences(v),s=supplies(v),b=c.labor
-  const grain=s.foodCap<8*n+v.districts[0].cargo+v.districts[2].cargo
-  const water=s.waterCap<8*n+v.districts[1].cargo
+  const needs=c.free?.active?storageNeed(v):undefined
+  const grain=needs?needs.foodRefit:s.foodCap<8*n+v.districts[0].cargo+v.districts[2].cargo
+  const water=needs?needs.waterRefit:s.waterCap<8*n+v.districts[1].cargo
   const hurt=v.team.some(w=>v.life.people[w.name].health<90)
   const winter=v.climate?.season==='冬',mine=c.ore>=2||v.districts[3].produced>0
   const hold=Object.values(h.done)
   const busy=new Set(b.worked)
   const reason:Record<Specialty,[number,string]>={
     glass:[winter||s.food<3*n?42:10,winter?'寒季减产，搭棚保温':s.food<3*n?'粮食储备不足三餐':'种植户想多收一茬'],
-    cellar:[grain?68:0,'需要给口粮和运抵的货物腾出库位'],
+    cellar:[grain?68:0,needs?'口粮及在途农货还差 '+needs.foodGap+' 个仓位，优先深挖旧粮窖':'需要给口粮和运抵的货物腾出库位'],
     fruit:[v.life.stock.fruit||v.districts[0].produced?27:0,'把鲜果晾成易携带的点心'],
     hearth:[mine?(c.ore>8?44:28):0,'矿车已在送矿，匠人要就近锻造'],
     oven:[v.flour>1?25:0,'已有磨粉工序，增设烤炉做口粮'],
     kiln:[v.wood<3?23:8,'集中加工修枝所得的木料'],
-    pier:[v.ship.voyages>0?37:v.trading?20:0,'码头需要更快备齐三类货物'],
+    pier:[v.ship.voyages>0?37:v.trading?20:0,'码头需要更快装运本地货物'],
     exchange:[s.food>3*n?26:0,'粮食有余，商旅愿用木料交换'],
-    spring:[water?65:0,'饮水储备和来货需要更大水池'],
+    spring:[water?65:0,needs?'储水和来货还差 '+needs.waterGap+' 份空间，优先扩容现有水源':'饮水储备和来货需要更大水池'],
     herb:[hurt?50:8,hurt?'村民需要治疗':'照看年长体弱的村民'],
     inn:[b.beds<=n&&c.shortage>=2?55:12,'留出客房安置新住户'],
     beacon:[c.fatigue||b.waiting.includes('哨塔巡防')?36:12,'缩短巡防时间，让护林员兼顾其他岗位']
@@ -173,6 +175,7 @@ export function offerRefit(v:Village):(Work & {finish:(name:string)=>void})|unde
   }}
 }
 export function validIndustry(v:Village):boolean{
+  if(v.civic.free?.active&&!validShipments(v))return false
   const h=v.civic.industry
   const count=(n:number)=>Number.isSafeInteger(n)&&n>=0
   if(!h||!count(h.lastWork)||h.lastWork>v.life.day||!count(h.last)||h.last>v.frontier.grants||!count(h.finished)||!count(h.wood)||

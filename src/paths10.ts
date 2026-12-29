@@ -69,6 +69,7 @@ export function door(v:Village,id:number):XY|undefined{
   const g=geography(v)
   if(id===-1)return {x:g.hub.x,y:g.hub.y+16}
   if(isPost(id))return g.gates[id-postStart]
+  if(g.unavailable?.has(id))return
   if(id===3&&!v.connected)return {x:g.hub.x+g.side*135,y:g.lane(0,g.hub.x)}
   const p=id<postStart?g.lots[id]:v.expansion.lots[id-extensionStart]
   return p?{x:p.x,y:p.y+17}:undefined
@@ -80,7 +81,7 @@ function network(v:Village,from:number,to:number,extra?:Parcel){
   if(data?.view!==g||data.revision!==revision){data={view:g,revision,nets:new Map()};cache.set(v,data)}
   const lots=settlements(v,g).filter(l=>!isPost(l.id)).map(l=>({...l,phase:4}))
   const missing=[...new Set([from,to])].filter(id=>!lots.some(l=>l.id===id)).sort((a,b)=>a-b)
-  const name=missing.join(',')+(extra?'+'+extra.col+'/'+extra.row:'')
+  const name=missing.join(',')+(extra?'+'+extra.col+'/'+extra.row+'@'+(extra.via??''):'')
   const old=data.nets.get(name)
   if(old)return old
   const order=v.frontier.order.slice()

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {begin,resolveDay,builtCount,rehearse} from '../src/day10'
+import {beginLegacy as begin,resolveDay,builtCount,rehearse} from '../src/day10'
 import {actorAt,trafficAt} from '../src/replay10'
 import {pack,unpack} from '../src/vault'
 import {settlements} from '../src/frontier'

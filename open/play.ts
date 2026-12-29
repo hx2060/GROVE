@@ -5,17 +5,16 @@ import {geography} from '../src/land11'
 import {region,nextStation,outposts,lands,yields,steps,stage,settlements,isPost,giftTier,streakGifts,streakDays,type XY} from '../src/frontier'
 import {corridor} from '../src/corridors'
 import {districtView} from '../src/districts'
-import {expansionStatus} from '../src/expansion'
+import {proposals as councilOffers} from '../src/council12'
+import {crewReport} from '../src/crew12'
+import {shipmentReport} from '../src/supply12'
 import {streets} from '../src/streets'
 import {begin,builtCount,rehearse} from '../src/day10'
 import type {Grade} from '../src/civic'
 import {samples} from '../src/calendar'
 import {walkPath,lengthOf} from '../src/paths10'
-import {designs,plots} from '../src/growth'
 import {items,supplies} from '../src/inventory'
 import {watchStatus} from '../src/watch'
-import {upgrades} from '../src/renewal'
-import {chooseValley,valleyBuilt,valleyEffects,valleyNames,valleyOffers,valleyPlots,valleyStages} from '../src/valley'
 
 const el=(id:string)=>document.getElementById(id)!
 const show=(id:string,value:string)=>{el(id).textContent=value}
@@ -32,12 +31,12 @@ const start=Math.min(220,Number(params.get('days'))>>>0)
 const run=begin(seed,1,Number(params.get('people'))>>>0)
 const {v,rewards}=run
 const {civic}=v
-let selected=0,trace=-1
+let selected=-1,trace=-1
 const notes:string[]=[]
 function settle(grade:Grade){
-  const tier=giftTier(v),previous=v.valley.days
+  const tier=giftTier(v),previous=civic.free.starts[0]
   rehearse(run,1,grade)
-  if(previous<v.valley.days)selected=v.valley.latest
+  if(previous!==civic.free.starts[0])selected=civic.free.starts[0].id
   trace=-1
   const last=civic.history[0]
   const news=civic.events.filter(text=>!civic.loss||!text.startsWith(civic.loss))
@@ -48,46 +47,27 @@ function settle(grade:Grade){
   notes.length=Math.min(notes.length,6)
 }
 function redrawLots(){
-  const offers=valleyOffers(v),picked=v.valley.choice
-  const next=offers.find(p=>p.plot===picked?.plot&&p.kind===picked.kind)??offers[0]
-  const board=el('lots')
+  const q=civic.free,board=el('lots')
   board.replaceChildren()
-  valleyPlots.forEach((plot,i)=>{
-    const lot=v.valley.lots.find(l=>l.plot===i)
-    const phase=lot?.stage??0
+  const proposals=councilOffers(v).slice(0,4)
+  for(const p of proposals){
     const tile=add(board,'button')
-    tile.className='lot '+(phase===4?'ready':phase?'active':'')
-    tile.setAttribute('aria-pressed',String(i===selected))
-    tile.dataset.plot=String(i)
-    tile.onclick=()=>{
-      selected=i;redrawLots()
-      if(closeView)drawMap()
-      el('lots').querySelectorAll('button')[i].focus({preventScroll:true})
-    }
-    add(tile,'span',plot.name)
-    add(tile,'b',lot?valleyNames[lot.kind]:offers.some(p=>p.plot===i)?'可规划':'林地')
-    add(tile,'i',lot?.tier?'花灯 '+lot.tier+' 季':lot?valleyStages[phase-1]:next?.plot===i?'下次优先':'尚未动工')
-    const grid=add(tile,'span')
-    grid.className='gauge'
-    for(let n=1;n<=4;n++)add(grid,'span').className=n<=phase?'done':''
-  })
-  show('count',valleyBuilt(v)+' / '+valleyPlots.length+' 处落成 · '+v.valley.festivals+' 次花灯')
-  const current=v.valley.lots.find(l=>l.plot===selected)
-  show('plot',valleyPlots[selected].name+(current?' · '+valleyNames[current.kind]:''))
-  const options=offers.filter(p=>p.plot===selected)
-  show('detail',current?current.reason+'。'+valleyEffects[current.kind]+'。':
-    options.length?'点选方案可优先排进下次施工。缺人或缺料时会暂缓动工。':'村民会沿着已开垦的聚落拓展，优先接续搁置的工地。')
-  const buttons=el('offers')
-  buttons.replaceChildren()
-  for(const item of options){
-    const b=add(buttons,'button',current?'继续 · '+valleyStages[item.stage]:valleyNames[item.kind])
-    b.setAttribute('aria-pressed',String(picked?.plot===selected&&picked.kind===item.kind))
-    b.title=valleyEffects[item.kind]
-    b.onclick=()=>{chooseValley(v,item);redrawLots()}
+    tile.className='lot '+(q.wish===p.key?'ready':'')
+    tile.setAttribute('aria-pressed',String(q.wish===p.key))
+    tile.title=p.reason
+    tile.onclick=()=>{q.wish=q.wish===p.key?'':p.key;redrawLots()}
+    add(tile,'span',q.wish===p.key?'已偏好':p.urgent?'急需':'提案')
+    add(tile,'b',p.name)
+    add(tile,'i',p.days?'近五班提及 '+p.days+' 次':'新提案')
   }
-  el('auto').hidden=!picked
-  show('next',next?(picked?'你的优先项':'村民首选')+' · '+valleyPlots[next.plot].name+' / '+valleyNames[next.kind]+
-    ' / '+valleyStages[next.stage]+'。'+next.reason+'。':'拓街 · '+expansionStatus(v)+'。村民按近期供需选址，施工需要达标机会、人手和材料。')
+  show('count',builtCount(v)+' 处落成 · '+civic.pending[0]+' 次施工机会')
+  const current=settlements(v).find(p=>p.id===selected)
+  const record=q.starts.find(p=>p.id===selected)
+  show('plot',current?.name??'林间营地')
+  show('detail',record?'第 '+record.day+' 天由'+record.who+'领工。'+record.reason:'点选实际地址可查看领工记录。点一项提案提高优先级，动工前仍需确认人手与物资。')
+  show('offers',proposals[0]?.reason??'暂无新址需求，先留一片林地。')
+  el('auto').hidden=!q.wish
+  show('next',q.note+'。'+crewReport(v).join(' '))
 }
 function row(body:HTMLElement,values:(string|number)[]){
   const item=add(body,'tr')
@@ -164,7 +144,7 @@ let detail:ImageData|undefined
 // Keep the full village legible as the outermost occupied cells change.
 function fitVillage(){
   if(framed===v.life.day)return
-  const all=[...g.lots,...v.expansion.lots]
+  const all=settlements(v).filter(l=>!isPost(l.id))
   const xs=all.map(p=>p.x),ys=all.map(p=>p.y)
   const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
   const span=Math.max(930,right-left+184,(bottom-top+184)*map.width/map.height)
@@ -190,8 +170,8 @@ map.onclick=e=>{
   const x=(e.clientX-area.left)/area.width*map.width,y=(e.clientY-area.top)/area.height*map.height
   if(closeView){
     const half=tileSize()
-    const p=g.lots.slice(plots.length).findIndex(l=>Math.abs(village.X(l)-x)<=half&&Math.abs(village.Y(l)-y)<=half)
-    if(p!==-1){selected=p;redrawLots();drawMap()}
+    const p=settlements(v).find(l=>!isPost(l.id)&&Math.abs(village.X(l)-x)<=half&&Math.abs(village.Y(l)-y)<=half)
+    if(p){selected=p.id;redrawLots();drawMap()}
     return
   }
   const pin=pins.find(p=>Math.abs(p.x-x)<48&&Math.abs(p.y-y)<25)
@@ -239,20 +219,11 @@ function drawMap(){
   }
   const half=tileSize()
   c.textAlign='center';c.font='bold '+Math.min(15,Math.max(10,Math.floor(half*.6)))+'px sans-serif'
-  if(closeView){
-    for(const [i,l] of g.lots.slice(plots.length).entries()){
-      const x=X(l),y=Y(l)
-      c.strokeStyle=selected===i?'#90411c':'#e4edb0'
-      c.lineWidth=selected===i?4:1
-      c.strokeRect(x-half,y-half,2*half,2*half)
-      if(lots.some(n=>n.id===i+plots.length))continue
-      c.fillStyle='#244735';c.fillText(valleyPlots[i].name,x,y+6,2*half)
-    }
-  }
   const tier=giftTier(v)
   for(const l of lots){
     pin(l,closeView?Math.floor(half*.4):3,l.id===-1?'#f1773b':l.phase===4?'#fffbe9':'#efc748')
     if(closeView){
+      if(selected===l.id){c.strokeStyle='#90411c';c.lineWidth=3;c.strokeRect(X(l)-half,Y(l)-half,2*half,2*half)}
       const label=l.id===-1&&tier?streakGifts[tier-1]:l.name
       const h=Math.min(18,half)
       c.fillStyle='#214836';c.fillRect(X(l)-half,Y(l)+half-h,2*half,h)
@@ -282,7 +253,7 @@ function drawMap(){
   show('maptitle',closeView?'林间主村':'全境 · '+g.width+' × '+g.height)
   show('zoom',closeView?'返回全境':'看主村')
   map.setAttribute('aria-label',closeView?'主村地块示意图':'全境与四条货运路线示意图')
-  show('mapnote',closeView?'橙色是村心，金色是工地，白色已落成。点选框内地块查看共建方案。':
+  show('mapnote',closeView?'橙色是村心，金色是工地，白色已落成。点选建筑查看领工记录。':
     '点击中央营地放大主村，点击据点设置偏好。沿途粉色是卫星聚落，黄色是载货车，浅色是返程车。')
   const choice=target<0?'村民自主安排':'偏好'+outposts[target]+(next!==target?'，村民暂时另有安排':'')
   const permits=civic.pending[2]?'已有 '+civic.pending[2]+' 次施工机会':'再攒 '+(6-civic.upkeep)+' 枚松果可开工'
@@ -360,16 +331,13 @@ function render(){
   show('weather',sky.season+' · '+sky.weather)
   show('rewards','松果 '+civic.points+' 枚 · 优秀 '+civic.excellent+' 天 · 协建累计 '+civic.bonus+'/3')
   const extra=v.expansion.lots.filter(l=>l.phase===4).length
-  show('progress','已达标 '+rewards.days+' 天 · 主村 '+builtCount(v)+' 处落成 · 其中拓街 '+extra+' 处 · 出船 '+v.ship.voyages+' 次')
+  show('progress','已达标 '+rewards.days+' 天 · 主村 '+builtCount(v)+' 处落成 · 其中街坊 '+extra+' 处 · 出船 '+v.ship.voyages+' 次')
   const {streak,best}=v.frontier,tier=giftTier(v)
   const gift=tier?' · 村心已留存「'+streakGifts[tier-1]+'」':''
   const hint=tier<streakDays.length?' · 连续 '+streakDays[tier]+' 天可获新礼物':''
   show('streak','连续达标 '+streak+' 天 · 最长 '+best+' 天'+gift+hint)
   show('story',notes[0]??'试着完成一次主任务，看看村民会把第一根界桩插在哪里。')
-  const home=v.site?designs[v.site.design].name+'已做完 '+v.site.stage+' / 5 步':
-    v.renewal.site?upgrades[v.renewal.site.id].name+'已做完 '+v.renewal.site.stage+' / 3 步':
-    v.lastBuilt?'最近落成'+designs[v.lastBuilt.design].name:'松果带着水粮来到溪边。'
-  show('home','老村 · '+home+'　木料 '+v.wood+' 捆 · 收获 '+v.harvested+' 箱 · 渔获 '+v.caught+' 尾')
+  show('home',civic.free.note+'　'+shipmentReport(v).join(' '))
   const list=el('log')
   list.replaceChildren()
   for(const entry of notes.length?notes:['每天的结算结果会留在这里。'])add(list,'li',entry)
@@ -387,9 +355,8 @@ el('excellent').onclick=()=>advance('优秀')
 el('rest').onclick=()=>advance('休息')
 el('miss').onclick=()=>advance('失约')
 el('week').onclick=()=>advance('达标',7)
-el('auto').onclick=()=>{chooseValley(v,null);redrawLots()}
+el('auto').onclick=()=>{civic.free.wish='';redrawLots()}
 el('reset').onclick=()=>location.assign('?seed='+seed+'&people='+civic.identity.people)
 el('shuffle').onclick=()=>location.assign('?seed='+Math.floor(Math.random()*1000000))
-selected=valleyOffers(v)[0]?.plot??0
 advance('达标',start)
 

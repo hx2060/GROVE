@@ -71,7 +71,7 @@ export function seasonMeals(v:Village,n:number,food:number,water:number,bread:nu
   const low=stock.food<2*s.food||stock.water<2*s.water
   if(missed)v.civic.events.push('本班仍缺口粮 '+(s.food-food)+' 份、饮水 '+(s.water-water)+' 份。先保障每人一份。')
   else if(s.shortage)v.civic.events.push('本班食水恢复足额供应。')
-  else if(low&&!s.tight)v.civic.events.push((stock.food<2*s.food?'口粮':'饮水')+'结余不足两班，暂缓招募。')
+  else if(low&&!s.tight)v.civic.events.push((stock.food<2*s.food?'口粮':'饮水')+'结余不足两班，留意补给。')
   s.shortage=missed?s.shortage+1:0
   s.tight=low?s.tight+1:0
 }

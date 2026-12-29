@@ -26,7 +26,7 @@
 <body>
   <main>
     <header>
-      <div class="brand"><h1>GROVE <span>栖木 · 溪桥农庄</span><small>v11 开源沙盘</small></h1><p lang="en">Grow a village. Grow yourself.</p></div>
+      <div class="brand"><h1>GROVE <span>栖木 · 溪桥农庄</span><small>v12 开源沙盘</small></h1><p lang="en">Grow a village. Grow yourself.</p></div>
       <div class="buttons"><span id="seed"></span><button id="reset">重来</button><button id="shuffle">换个村庄</button></div>
     </header>
     <section id="today">
@@ -36,7 +36,7 @@
         <button id="excellent">优秀 +3</button><button id="rest">休息</button>
         <button id="miss">失约</button><button id="week">连续达标 7 天</button>
       </div>
-      <p class="rules">每两次保持、每次达标或优秀可获一次河谷施工机会。每累计三次优秀可额外协建一次。工时和材料不足时，施工机会会保留。</p>
+      <p class="rules">保持、达标、优秀都能为主村争取施工机会，常规结余最多保留四次。累计三次优秀可额外协建。休息和失约日暂停施工。</p>
     </section>
     <p id="story" role="status">正在准备村庄…</p>
     <section id="expedition">
@@ -63,8 +63,8 @@
     <div class="layout">
       <div>
         <section>
-          <div class="title"><h2>主村 · 共建地块</h2><span id="count"></span></div>
-          <div id="lots" role="group" aria-label="选择地块"></div>
+          <div class="title"><h2>主村 · 议事与营建</h2><span id="count"></span></div>
+          <div id="lots" role="group" aria-label="偏好提案"></div>
           <div class="title"><h3 id="plot"></h3><button id="auto">交给村民决定</button></div>
           <p id="detail"></p>
           <div class="buttons" id="offers"></div>

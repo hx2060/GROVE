@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {begin,rehearse,builtCount} from '../src/day10'
+import {beginLegacy as begin,rehearse,builtCount} from '../src/day10'
 import type {Grade,Run} from '../src/civic'
 import {townName,workReport} from '../src/identity11'
 import {pack,unpack} from '../src/vault'
@@ -74,7 +74,7 @@ it('accepts the v10 envelope without silently accepting new fields or awarding n
   data.version=10;data.mapVersion=1
   const c=data.snapshot.world.civic
   expect(()=>unpack(JSON.stringify(data))).toThrow()
-  for(const k of ['land','industry','identity','seasons'])delete c[k]
+  for(const k of ['land','industry','identity','seasons','free'])delete c[k]
   const imported=unpack(JSON.stringify(data))
   expect(imported.v.civic.points).toBe(0)
   expect(imported.v.civic.land.enabled).toBe(true)

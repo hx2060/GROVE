@@ -97,7 +97,11 @@ export class Village{
   has(id:Plot){return this.built.some(d=>d.plot===id)}
   owns(id:Design){return this.built.some(d=>d.design===id)}
   get connected(){return this.has('crossing')}
-  get trading(){return this.has('market')&&this.has('meadow')}
+  get trading(){
+    if(this.civic?.free?.active)return this.connected&&this.has('pier')&&
+      (this.has('market')||this.valley.lots.some(l=>l.kind==='market'&&l.stage===4)||this.expansion.lots.some(l=>l.kind==='market'&&l.signal!=='packing'&&l.phase===4))
+    return this.has('market')&&this.has('meadow')
+  }
   get capacity(){return this.owns('granary')?40:24}
   get crops(){return ['小麦',fieldCrop(this),'南瓜']}
   residentAt(p:Plot){return this.residents[posts.indexOf(p)]}

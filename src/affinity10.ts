@@ -19,6 +19,11 @@ export function pollen(v:Village,fruit:Plot,hive:Plot){
   return Math.max(0,Math.min(.45,(340-travel)/530))
 }
 export function pollinationBonus(v:Village){
+  if(v.civic?.free?.active){
+    const local=settlements(v).filter(p=>p.phase===4&&!isPost(p.id))
+    const a=local.find(p=>p.kind==='orchard'),b=local.find(p=>p.kind==='apiary')
+    return a&&b?Math.max(0,Math.min(.45,(340-dist(a,b))/530)):0
+  }
   const fruit=v.built.find(p=>p.design==='orchard'),hive=v.built.find(p=>p.design==='apiary')
   return fruit&&hive?pollen(v,fruit.plot,hive.plot):0
 }
@@ -37,7 +42,7 @@ type Use=ValleyKind|Design
 // Each relationship is declared once. A mill near a granary is as valuable
 // as a granary near a mill, including across the old-town/valley boundary.
 const partners:[Use,Use,number][]=[
-  ['clinic','lodge',26],['clinic','cistern',14],['lodge','market',13],
+  ['orchard','apiary',31],['clinic','lodge',26],['clinic','cistern',14],['lodge','market',13],
   ['cistern','garden',26],['cistern','carrot',24],['cistern','wheat',23],
   ['granary','mill',24],['granary','garden',17],['granary','wheat',20],
   ['granary','carrot',17],['granary','market',22],['mill','wheat',25],

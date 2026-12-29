@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {begin,rehearse,resolveDay} from '../src/day10'
+import {beginLegacy as begin,rehearse,resolveDay} from '../src/day10'
 import {pack,unpack,writeSlot} from '../src/vault'
 import {advanceSlot,checkSlot} from '../src/vault-storage'
 import {Village} from '../src/village'

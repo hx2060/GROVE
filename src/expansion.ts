@@ -1,4 +1,4 @@
-import {guilds,lotName} from './facilities'
+import {guilds,lotName,type Craft} from './facilities'
 import {expandingStorage} from './industry11'
 import {demand} from './seasons11'
 import {popularity} from './land11'
@@ -10,8 +10,12 @@ import type {Village} from './village'
 import {cropYield,flourTrip} from './affinity10'
 import {plannedLength,walkLength} from './paths10'
 
-export type Signal=ValleyKind|keyof typeof guilds|'waterBacklog'|'housing'|'foodReserve'|'waterReserve'|'winterCrop'|'flourRoad'|'depotWatch'
+export type Signal=ValleyKind|Craft|keyof typeof guilds|'waterBacklog'|'housing'|'foodReserve'|'waterReserve'|'winterCrop'|'flourRoad'|'depotWatch'
 export const kindFor=(s:Signal):ValleyKind=>{
+  if(s==='packing')return 'market'
+  if(s==='canteen'||s==='toolshop')return 'mill'
+  if(s==='orchard'||s==='apiary')return 'garden'
+  if(s==='bakery'||s==='forge')return 'mill'
   if(s==='nursery')return 'garden'
   if(s==='repair')return 'mill'
   if(s==='caravan')return 'market'
@@ -37,6 +41,8 @@ function current(v:Village){
   return last&&last.phase<4?last:undefined
 }
 export const pressure:Record<Signal,string>={
+  packing:'船运忙碌，农货仍有积压',canteen:'过往车队增多，村里还有餐包结余',toolshop:'矿料和工具都有结余，可供应来往车队',
+  orchard:'果树能补充鲜果',apiary:'蜂场能为果园授粉',bakery:'有谷物可加工成餐包',forge:'冶炼和修理需要合适的场地',
   nursery:'寒天加餐消耗储粮，种植户想增设越冬菜圃',repair:'矿车稳定供料，铁匠申请水力修造工具',
   caravan:'商队往来频繁，村里有余粮可换建材',guest:'客床将满，常有货车来村，需要为新住民增设客房',
   winterCrop:'果蔬鲜鱼偏少，入冬后本地产量难以供餐',flourRoad:'烤坊运粉绕远，可就近设磨坊',depotWatch:'沿线交货频繁，仓库还没有哨塔',
@@ -46,7 +52,7 @@ export const pressure:Record<Signal,string>={
   clinic:'村民带伤',lodge:'村民不满或离村',guard:'失窃后需要巡防',waterBacklog:'水仓将满、水车积压'
 }
 export const reason=(signal:Signal,hits:number)=>'近五次结算中有 '+hits+' 次'+pressure[signal]
-const urgency:Record<Signal,number>={nursery:66,repair:67,caravan:65,guest:63,winterCrop:69,flourRoad:63,depotWatch:62,foodReserve:55,waterReserve:55,housing:82,cistern:90,garden:80,mill:77,clinic:73,lodge:65,guard:63,granary:57,market:51,waterBacklog:47}
+const urgency:Record<Signal,number>={packing:58,canteen:58,toolshop:58,orchard:54,apiary:46,bakery:59,forge:61,nursery:66,repair:67,caravan:65,guest:63,winterCrop:69,flourRoad:63,depotWatch:62,foodReserve:55,waterReserve:55,housing:82,cistern:90,garden:80,mill:77,clinic:73,lodge:65,guard:63,granary:57,market:51,waterBacklog:47}
 
 // Take a reading BEFORE the meal. A full cart can be unloaded as soon as
 // someone eats, so looking only at the post-meal stock conceals congestion.
@@ -189,6 +195,7 @@ export function settleExpansion(v:Village,result:Result,needs:Signal[]){
 }
 
 export function expansionStatus(v:Village):string{
+  if(v.civic?.free?.active)return v.civic.free.note
   if(!ready(v))return '主村 '+(v.level+valleyBuilt(v))+'/23 · 落成后按需拓街'
   const state=v.expansion,lot=state.lots.at(-1)
   if(lot&&lot.phase<4)return lotName(lot)+' · '+valleyStages[lot.phase-1]+' '+lot.phase+'/4'

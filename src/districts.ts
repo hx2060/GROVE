@@ -93,7 +93,16 @@ function startLeg(v:Village,i:number,returning:boolean){
   // while a cart is in transit never rewrites its promised arrival time.
   const weather=v.civic?.active?v.climate?.weather:undefined
   const terrain=i===3?1:weather==='雪'?(i===2?1.12:.78):weather==='雨'?.88:1
-  const speed=(i===3?34:27)*(1+speedBonus(i,d.hamlet,returning)/100)*(returning?1.18:1)*terrain
+  // Food accompanies a loaded truck. Repairs last for one return leg.
+  // Spend the allowance once, when that leg actually leaves.
+  const orders=v.civic?.free?.active?v.civic.free.shipments:undefined
+  const service=returning?'repairs':'meals'
+  let bonus=1
+  if(orders&&orders[service]>0){
+    orders[service]--
+    bonus=returning?1.2:1.12
+  }
+  const speed=(i===3?34:27)*(1+speedBonus(i,d.hamlet,returning)/100)*(returning?1.18:1)*terrain*bonus
   d.phase=returning?'return':'inbound'
   d.start=v.clock
   d.due=v.clock+Math.max(48,Math.round(4*corridor(region(v.seed),i).length/speed))

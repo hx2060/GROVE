@@ -1,3 +1,4 @@
+import {validCrew,prepareFreeCrew,settleCrew} from './crew12'
 import type {Village,Worker,Role} from './village'
 import type {HumanHairStyle} from './village-types'
 import {east,plots,type Plot} from './growth'
@@ -41,6 +42,7 @@ function bedPlan(v:Village){
 // beds can be filled by newcomers; temporary departures keep their claim.
 // Newly finished projects can raise physical capacity before the next roll.
 export function validHousing(v:Village){
+  if(v.civic.free?.active)return validCrew(v)
   const {extra,total}=bedPlan(v),b=v.civic.labor,people=v.life.people
   if(v.residents.length!==jobs.length+b.joined||b.lastJoin>v.life.day||b.beds>total||
     b.beds<Object.keys(people).length||Object.keys(b.homes).some(name=>!Object.hasOwn(people,name)))return false
@@ -68,6 +70,7 @@ function vacancies(v:Village){
   return extra
 }
 export function prepareCrew(v:Village){
+  if(v.civic.free?.active)return prepareFreeCrew(v,peopleSeed(v))
   const labor=v.civic.labor
   for(const [i,p] of jobs.entries()){
     if(p&&!v.has(p))continue
@@ -94,7 +97,19 @@ export function prepareCrew(v:Village){
   vacancies(v)
 }
 
+function applicant(v:Village,seed:number):Worker{
+  const rand=new SeededRng(hashSeed(seed+'/invite/'+v.residents.length))
+  let name=rand.pick([...surname])+rand.pick(names)
+  while(v.residents.some(w=>w.name===name))name+=rand.pick([...surname])
+  return {name,role:'农人',hair:rand.pick(hair),traits:disposition(seed,name),helped:0,fed:0,pos:v.residents[4].pos,
+    path:[],job:null,water:2,cargo:'',left:false,elapsed:0,finished:0,stalled:0}
+}
+
 export function recruit(v:Village,crew:Roster){
+  if(v.civic.free?.active){
+    const seed=peopleSeed(v)
+    return settleCrew(v,crew,seed,()=>applicant(v,seed))
+  }
   const c=v.civic,b=c.labor,today=v.life.day
   const {water,food}=supplies(v),n=Object.keys(v.life.people).length
   // A queue or sustained lack of reserve hours indicates real demand.
@@ -182,7 +197,7 @@ export function supper(v:Village){
     p.discontent=clamp(p.discontent+(well?-7:hungerCost-(w.traits.includes('从容')?3:0))+relief-(treated?5:0))
     p.warning=p.discontent>=65;p.pending=false
     if(p.warning&&!warning)announce(v,w.name+(well?' 希望村里能重新守约':' 对供给不满，请尽快补齐水粮'))
-    if(warning&&p.discontent>=85&&w.name!=='松果'&&(v.team.filter(m=>m.role===w.role).length>1||
+    if(warning&&p.discontent>=85&&w.name!=='松果'&&(v.civic.free?.active||v.team.filter(m=>m.role===w.role).length>1||
       v.residents.indexOf(w)>=jobs.length))atRisk.push(w)
     if(well)observeNeed(v,'table',w)
     if(well&&v.pantry.rations>0&&!w.fed){

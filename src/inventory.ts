@@ -1,18 +1,25 @@
 import type {Village} from './village'
-import type {ValleyKind} from './facilities'
+import {lotKind,type ValleyKind} from './facilities'
 
 export const items=['grain','fish','fruit','water'] as const
 export type Item=typeof items[number]
 type Pantry=Record<Item,number>
 export const stores=(initial=0):Pantry=>({grain:initial,fish:0,fruit:0,water:initial})
 
-export const annexCount=(v:Village,kind:ValleyKind)=>v.expansion.lots.reduce((sum,l)=>sum+Number(l.phase===4&&l.kind===kind),0)
+export const shippingTrades=['packing','canteen','toolshop'] as const
+export function isShipment(signal:string){return shippingTrades.some(kind=>kind===signal)}
+export const annexCount=(v:Village,kind:ValleyKind)=>v.expansion.lots.reduce((sum,l)=>sum+Number(l.phase===4&&!isShipment(l.signal)&&lotKind(l)===kind),0)
 export const valleyCount=(v:Village,kind:ValleyKind)=>v.valley.lots.reduce((sum,l)=>sum+Number(l.stage===4&&l.kind===kind),0)+annexCount(v,kind)
 const capacity=(n:number)=>n===0?36:60+12*(n-1)
+function pantrySpace(v:Village){
+  const barn=v.civic?.free?.active&&v.owns('granary')?1:0
+  const west=v.civic?.free?.active&&v.connected?8:0
+  return capacity(valleyCount(v,'granary')+barn)+west
+}
 export function supplies(v:Village){
   const {grain,fruit,fish,water}=v.life.stock
   let waterCap=capacity(valleyCount(v,'cistern'))+4*(v.districts?.[1]?.hamlet??0)
-  let foodCap=capacity(valleyCount(v,'granary'))
+  let foodCap=pantrySpace(v)
   // New storage opens next shift. Once fitted, these two specialties
   // cannot be converted into a different line and lose occupied capacity.
   if(v.civic?.industry)for(const w of Object.values(v.civic.industry.done)){
@@ -35,7 +42,7 @@ export function deposit(v:Village,item:Item,n:number){
   const {food,water,foodCap,waterCap}=supplies(v)
   const accepted=Math.min(n,Math.max(0,item==='water'?waterCap-water:foodCap-food))
   // Credit an upgraded cellar only when goods occupy the added shelves.
-  if(item!=='water'&&accepted&&v.civic?.industry&&food+accepted>capacity(valleyCount(v,'granary')))
+  if(item!=='water'&&accepted&&v.civic?.industry&&food+accepted>pantrySpace(v))
     benefit(v,0)
   v.life.stock[item]+=accepted
   v.life.incoming[item]+=accepted

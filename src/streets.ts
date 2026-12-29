@@ -19,6 +19,7 @@ export function streets(g:Region,v:Village,lots:Hamlet[]){
   }
   const xs=[hub.x]
   const active=v.civic?.active
+  const free=v.civic?.free?.active
   const core=lots.filter(l=>l.id>=0&&l.id<postStart&&l.phase>=(active?1:2))
   // In the new simulation, building the west store starts from this bank.
   // Never extend the lane across open water in anticipation of an upgrade.
@@ -38,7 +39,7 @@ export function streets(g:Region,v:Village,lots:Hamlet[]){
       const live=v.civic?.land?.enabled
       const doorstep=houses.some(h=>['lodge','clinic','guard','apiary','orchard'].includes(h.kind))
       const warehouse=houses.some(h=>['market','granary','mill','bakery','forge'].includes(h.kind))
-      const court=live?row===0?first===2:doorstep&&!warehouse&&houses.length<=2:
+      const court=live?row===0?first===2&&!free:doorstep&&!warehouse&&houses.length<=2:
         first===2||first===-2&&row===1||Math.abs(row)>=2&&first!==0
       if(row!==0||court){
         const ends=[x,...houses.map(h=>h.x)]
@@ -69,8 +70,9 @@ export function streets(g:Region,v:Village,lots:Hamlet[]){
   const left=Math.min(...xs),right=Math.max(...xs)
   if(left!==right){
     draw(18,[{x:left,y},{x:right,y}])
-    draw(13,[{x:hub.x,y:hub.y+16},{x:hub.x,y}])
   }
+  // A lone side street can run directly to the camp before a main road exists.
+  if(left!==right||free&&lots.some(p=>p.id>=extensionStart))draw(13,[{x:hub.x,y:hub.y+16},{x:hub.x,y}])
   const crossing=(!active||v.connected)&&(side>0?right-hub.x:hub.x-left)>175
   const quay=crossing?{x:g.river[y].x,y}:undefined
   if(v.frontier.best>=3){

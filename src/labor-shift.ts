@@ -1,3 +1,4 @@
+import type {Duty} from './crew12'
 import type {Village,Worker,Role,Kind} from './village'
 import {stage,postStart} from './frontier'
 import {walkLength} from './paths10'
@@ -22,6 +23,7 @@ export class Roster {
   private nightPosts:Record<string,number>
   private opening:Village['life']['incoming']
   delayed:Role[]=[]
+  duties:Duty[]=[]
   constructor(readonly v:Village){
     const b=v.civic.labor
     this.opening={...v.life.incoming}
@@ -89,6 +91,12 @@ export class Roster {
     if(pickup)v.civic.orders.push({name,task:'前往取货',from:last,to:source,cargo:'',start:start/day,end:(start+pickup)/day})
     v.civic.orders.push({name,task:j.task,from:source,to:j.to,cargo:j.cargo??'',start:(start+pickup)/day,end:finish/day})
     this.last.set(w,j.to);this.time.set(w,finish)
+    if(v.civic.free?.active){
+      const minutes=finish-start-pickup
+      const record=this.duties.find(d=>d.name===name&&d.role===j.role)
+      if(record)record.minutes+=minutes
+      else this.duties.push({name,role:j.role,minutes})
+    }
     if(j.exclusive)this.closed.add(w)
     if(tool){this.tools--;v.pantry.tools--}
     if(w.fed>0)w.fed--
@@ -121,6 +129,9 @@ export class Roster {
         stock.grain+stock.fruit+stock.fish<food*2
       return v.districts[i].pile+(short?-8:0)+(i+v.life.day)%4/4
     }
+    const mouths=v.team.length
+    const tight=stock.water<water||stock.grain+stock.fruit+stock.fish<food
+    const reserve=v.civic.free?.active?Math.min(mouths,Math.max(2,Math.ceil(mouths*(tight?.75:.5)))):Math.ceil(mouths*.5)
     for(const i of eligible.sort((a,b)=>priority(a)-priority(b))){
       const d=v.districts[i],batch=[2,4,2,6][i]
       if(d.pile+batch>batch*(3+(i===0?d.hamlet:0)))continue
@@ -128,7 +139,7 @@ export class Roster {
       // Include consignments already on the rails or at the loading dock.
       if(i===3&&v.civic.ore+d.pile+d.cargo+v.civic.ingots*2>=30)continue
       const j=posts[i]
-      if(this.closed.size>=Math.floor(v.team.length*.5)){
+      if(this.closed.size>=mouths-reserve){
         this.delayed.push(j.role);b.waiting.push(j.task);continue
       }
       const assignment=this.book({...j,to:postStart+i,minutes:124,exclusive:true,remote:i})

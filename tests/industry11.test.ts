@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {begin} from '../src/day10'
+import {beginLegacy as begin} from '../src/day10'
 import {firstTown} from '../src/growth'
 import {inheritLand} from '../src/land11'
 import {prepareCrew,runShift} from '../src/labor'
