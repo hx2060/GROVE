@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env*
+public/
+review/
+*.log
+*.png
+*.zip
+*.exe
+*.dll
