@@ -22,7 +22,9 @@ export function newShipping():Shipping{
 // one location: shore, a worker's hands, the boat, or a completed shipment.
 export function shore(v:Village,kind:Freight){
   const made=kind==='produce'?v.delivered:kind==='fish'?v.marketFish:v.wool
-  return made-v.ship.voyages-Number(v.ship.hold.includes(kind))-Number(v.team.some(w=>w.freight===kind))
+  const free=v.civic?.free
+  const sent=free?.active?free.shipments.shipped[kind]:v.ship.voyages
+  return made-sent-Number(v.ship.hold.includes(kind))-Number(v.team.some(w=>w.freight===kind))
 }
 export function validShipping(v:Village){
   const s=v.ship
@@ -30,6 +32,11 @@ export function validShipping(v:Village){
     !Number.isSafeInteger(s.ticks)||s.ticks<0||!Number.isSafeInteger(s.voyages)||s.voyages<0||
     !Array.isArray(s.hold)||s.hold.some(k=>!cargoTypes.includes(k))||
     s.phase==='leaving'&&s.hold.length!==3)return false
+  if(v.civic?.free?.active){
+    const sent=v.civic.free.shipments?.shipped
+    if(!sent||cargoTypes.some(k=>!Number.isSafeInteger(sent[k])||sent[k]<0||sent[k]>s.voyages)||
+       sent.produce+sent.fish+sent.wool<2*s.voyages)return false
+  }
   const hands=v.team.flatMap(w=>w.freight?[w.freight]:[])
   const all=[...hands,...s.hold]
   if(new Set(all).size!==all.length||!v.trading&&(s.voyages||all.length||s.phase!=='waiting')||
@@ -95,6 +102,7 @@ export function lineBlocked(v:Village,w:Worker){
 }
 export function tradeText(v:Village){
   const {phase,hold,voyages}=v.ship
+  if(v.civic?.free?.active)return '两类货物即可开船，有余力可加装第三类。累计出航 '+voyages+' 趟。'
   if(phase==='waiting'){
     const missing=cargoTypes.filter(k=>shore(v,k)<1).map(k=>cargoName[k])
     if(missing.length)return '河畔集市在备货，还缺'+missing.join('、')+'。备齐后商船就会来。'

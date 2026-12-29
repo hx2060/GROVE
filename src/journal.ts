@@ -1,3 +1,4 @@
+import {observeExpansion,settleExpansion} from './expansion'
 import {explore} from './frontier'
 import {grantValley} from './valley'
 import {settleNeeds} from './livelihood'
@@ -90,7 +91,7 @@ export class Journal {
     if(result==='完成'){
       if(!r.claim(c.day))return false
       grantValley(v)
-      explore(v)
+      explore(v,c.day)
       // Reserve the unfinished village first, including already queued stages.
       // Only today's new success can become a minor works credit.
       const reserved=v.permitsUsed+(plots.length-v.level)*phases.length-
@@ -98,10 +99,13 @@ export class Journal {
       if(r.days>reserved+r.renewals&&r.renewals<upgradeIds.length*3)r.renewals++
       if(v.incident)v.requestAid()
       else beginEarned(v,r)
-    }else if(result==='失约'){
-      this.misses++
+    }else{
+      v.frontier.streak=0
+      if(result==='失约')this.misses++
     }
+    const needs=observeExpansion(v)
     settleNeeds(v,result)
+    settleExpansion(v,result,needs)
     c.result=result
     this.roll(today)
     return true

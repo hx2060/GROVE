@@ -1,9 +1,31 @@
-import {allowed,bit,designs,east,eligible,land,plots,type Plot,type Deed} from './growth'
+import {allowed,bit,designs,east,eligible,land,plots,type Plot,type Deed,type Design} from './growth'
 import {node,route} from './navigation'
 import {cupboard,flourStore,pollinationTicks,rackStop} from './cooperation'
 import {hashSeed,SeededRng} from './rng'
 import type {Village} from './village'
+import {neighbors,pollen} from './affinity10'
+import {popularity} from './land11'
+import {walkLength} from './paths10'
+import {settlements,valleyStart} from './frontier'
+import {supplies} from './inventory'
 
+// The street and map tooltips describe the same shifts as labor-production.
+export const designEffects:Record<Design,string>={
+  lodge:'提供两张床位，护林员可在木场更快修枝，木料用于施工和冶炼。',
+  granary:'装箱农货的货栈上限由 24 箱增至 40 箱，通桥后可转运到西仓。',
+  wheat:'农人提水、灌溉、收麦。安排搬运可多收一份，谷物可磨粉。',
+  garden:'农人先种甘蓝，牧场缺草时可改种胡萝卜。雨天免去提水路程。',
+  carrot:'从胡萝卜开始轮作，萝卜缨随农货送抵西仓后可喂羊。',
+  bridge:'西仓收取过桥农货，村民可去对岸建设、巡防和通商。',
+  pen:'牧人从西仓领草料喂羊剪毛，缺草时要先派人割草。',
+  mill:'农人兼管南瓜地，匠人可从最近的粮仓领谷磨粉。',
+  wharf:'钓鱼可以直接送营地。市集开张后，富余鲜鱼可留给商船。',
+  stall:'鲜鱼送上摊位后，可与农货或羊毛搭配装船，两类货物即可起航。',
+  orchard:'园丁采果送仓，附近有蜂场时可多收苹果。',
+  apiary:'蜜蜂可为邻近果园授粉，园丁收蜜后可供面包坊使用。',
+  bakery:'缺磨坊时可在烤坊手磨面粉，耗时较长。每批烤两个，苹果和蜂蜜各可再添一个。',
+  forge:'匠人消耗 2 份矿石和 1 份木料炼成一锭铁，再锻成能用 12 次的工具。'
+}
 export type Proposal=Deed & {score:number,tradeoff:string}
 
 // The council shows distinct choices first. It never removes a legal option
@@ -34,6 +56,15 @@ function walk(from:number,to:number,roads:number){
   return lengths.get(key)!
 }
 function haul(v:Village,p:Deed){
+  if(v.civic?.active){
+    const id=plots.indexOf(p.plot)
+    const delivery=walkLength(v,id,-1)
+    // The smelter takes ore from the village store. A bakery can collect
+    // flour from the nearest operating mill, even one in the outer courts.
+    const pickup=p.design==='forge'?delivery:p.design==='bakery'?
+      Math.min(...settlements(v).filter(l=>l.kind==='mill'&&l.phase===4).map(l=>walkLength(v,id,l.id))):0
+    return Math.ceil((delivery+pickup)/8)
+  }
   const stand=node(...land[p.plot].stand),roads=v.layout|bit(p.plot)
   const delivery=walk(stand,cupboard,roads)
   const pickup=p.design==='forge'?walk(v.woodStore,stand,roads):
@@ -41,10 +72,15 @@ function haul(v:Village,p:Deed){
   return pickup+delivery
 }
 
-function synergy(orchard:Plot,apiary:Plot){
+function synergy(v:Village,orchard:Plot,apiary:Plot){
+  if(v.civic?.active)return Math.round(pollen(v,orchard,apiary)*52)
   return (pollinationTicks(orchard)-pollinationTicks(orchard,apiary))*.3
 }
-function pollination(orchard:Plot,apiary:Plot){
+function pollination(v:Village,orchard:Plot,apiary:Plot){
+  if(v.civic?.active){
+    const extra=Math.round(pollen(v,orchard,apiary)*4)
+    return extra?'每次采摘可多收 '+extra+' 份。':'距离较远，授粉不足以增产。'
+  }
   const saved=1-pollinationTicks(orchard,apiary)/pollinationTicks(orchard)
   return '挂果等待缩短约 '+Math.round(saved*100)+'%。'
 }
@@ -70,7 +106,7 @@ function compareGrove(v:Village,ranked:Proposal[]){
       const others=arrangement.filter(d=>d!==p)
       const fruit=arrangement.find(d=>d.design==='orchard')
       const hive=arrangement.find(d=>d.design==='apiary')
-      const pair=fruit&&hive?synergy(fruit.plot,hive.plot):0
+      const pair=fruit&&hive?synergy(v,fruit.plot,hive.plot):0
       const value=others.reduce((n,d)=>n+original.get(d)!-45,pair)
       if(value>best){best=value;rest=others}
     }
@@ -99,10 +135,12 @@ export function proposals(v:Village):Proposal[]{
   const traits=v.team.flatMap(w=>w.traits)
   const cold=v.climate?.season==='冬',wet=v.climate?.weather==='雨'
   const crowded=v.stock.length>=Math.floor(v.capacity*.6)
-  const grain=v.stock.filter(k=>k==='小麦').length
+  const live=v.civic?.active,fit=live?neighbors(v):undefined
+  const grain=live?v.life.stock.grain:v.stock.filter(k=>k==='小麦').length
   const farmers=v.team.filter(w=>w.role==='农人').length
   const waiting=v.rows.slice(0,4).filter(r=>r.stage===5||r.waiting>85).length
-  const lowFood=v.stock.length<Math.max(3,v.team.length)&&v.pantry.rations<2
+  const lowFood=live?supplies(v).food+v.pantry.rations<2*v.team.length:
+    v.stock.length<Math.max(3,v.team.length)&&v.pantry.rations<2
   const prefer=(trait:typeof traits[number])=>Math.min(10,traits.filter(t=>t===trait).length*5)
   // A new settlement has no history. As observations accumulate, normal
   // inventory swings matter less than a shortage lasting several journeys.
@@ -177,13 +215,13 @@ export function proposals(v:Village):Proposal[]{
         tradeoff=v.has('meadow')?'等农货、鲜鱼和羊毛备齐，商船才能靠岸。':'鱼可以上架了，还要建羊圈才能一起装船。'
         break
       case 'apiary':
-        score=40+(orchard?synergy(orchard.plot,plot):0)+(v.owns('bakery')?9:0)+prefer('绿手指')+food*7
-        reason=orchard?'为'+land[orchard.plot].name+'授粉，'+pollination(orchard.plot,plot):'林边野花多，既能取蜜，也能搭配面包。'
+        score=40+(orchard?synergy(v,orchard.plot,plot):0)+(v.owns('bakery')?9:0)+prefer('绿手指')+food*7
+        reason=orchard?'为'+land[orchard.plot].name+'授粉，'+pollination(v,orchard.plot,plot):'林边野花多，既能取蜜，也能搭配面包。'
         tradeoff='取蜜后园丁要把蜂蜜送到书屋。'
         break
       case 'orchard':
-        score=42+food*14+(apiary?synergy(plot,apiary.plot):0)+prefer('绿手指')+prefer('爱林人')*.6
-        reason=apiary?land[apiary.plot].name+'已有蜜蜂，'+pollination(plot,apiary.plot):'园丁采果补充口粮，无须再等磨坊出粉。'
+        score=42+food*14+(apiary?synergy(v,plot,apiary.plot):0)+prefer('绿手指')+prefer('爱林人')*.6
+        reason=apiary?land[apiary.plot].name+'已有蜜蜂，'+pollination(v,plot,apiary.plot):'园丁采果补充口粮，无须再等磨坊出粉。'
         tradeoff=apiary?'蜂场越近，果树再次挂果就越快。':'附近若建蜂场，果树还能更快挂果。'
         break
       case 'bakery':
@@ -197,13 +235,51 @@ export function proposals(v:Village):Proposal[]{
         tradeoff='取柴要让施工先领料，修好的工具能加快农活。'
         break
     }
+    if(fit){
+      const id=plots.indexOf(plot),length=(other:number)=>walkLength(v,id,other)
+      const distance=length(-1)
+      if(!Number.isFinite(distance))continue
+      const relation=fit(design,length)
+      const interest=popularity(v,design)
+      score+=relation.score+Math.round(interest*53)
+      if(v.civic.shortage>=2&&['brook','terrace','crossing','meadow','pier',...east].includes(plot))score+=14
+      if(design==='forge'){
+        if(v.civic.ore>=2||v.civic.ingots)score+=18
+        else if(v.pantry.tools>2)score-=10
+        reason=v.civic.ore>=2?'矿石已到仓，匠人可领料炼铁。':'铁匠铺要等矿石送抵村仓才能炼铁。'
+        tradeoff='两份矿石和一份木料可冶一锭铁，锻成的工具可用 12 次。'
+      }
+      if(design==='granary')reason=crowded?'待运农货积了 '+v.stock.length+' 箱，货栈需要扩容。':'货栈可多收存 16 箱农货，为丰收和通商留出余地。'
+      if(design==='mill'){
+        reason=grain?'村仓还有 '+grain+' 份谷物，可安排磨粉。':'建好磨坊，趁下一茬谷物入仓时磨粉。'
+        tradeoff='磨粉需领谷物，面包坊还需有人接力运粉。'
+      }
+      if(design==='stall')reason='在桥头开设鱼摊，让渔夫把鲜鱼交给商船。'
+      if(design==='bridge')reason='从这侧河岸架桥，通往对岸货栈、草甸和河湾。'
+      if(design==='apiary')tradeoff='园丁收蜜送仓，烤面包时可以加蜜。'
+      if(design==='orchard')tradeoff='就近养蜂可增加收成，采摘送仓仍需要园丁。'
+      if(design==='garden'||design==='carrot'){
+        if(design==='carrot')reason=v.has('meadow')?'西仓还剩 '+v.hay+' 份草料，萝卜缨能给羊群加餐。':'种一茬胡萝卜，把萝卜缨留给将来的牧场。'
+        if(design==='garden'&&!grower)reason=lowFood?'口粮不足两天，种一茬甘蓝。':'开出第二块农田，分担日常供餐。'
+        const reservoirs=v.valley.lots.filter(l=>l.kind==='cistern'&&l.stage===4).map(l=>l.plot+valleyStart)
+        const irrigation=Math.min(...[1,...reservoirs].map(length))
+        score+=Math.max(0,12-irrigation/32)
+        tradeoff='晴天要从最近的水源引水，沿街约 '+Math.ceil(irrigation/8)+' 步。'
+      }
+      if(interest>.38)reason=reason.replace(/。$/,'')+'，也符合村民的专长。'
+      if(relation.score)reason=reason.replace(/。$/,'')+relation.note+'。'
+      if(!east.includes(plot)){
+        score-=distance/38
+        reason+='到村心约 '+Math.ceil(distance/8)+' 步。'
+      }
+    }
     if(east.includes(plot)){
       const steps=haul(v,{plot,design,reason})
       if(!Number.isFinite(steps))continue
       const supply=design==='bakery'||design==='forge'
       // Count both carried legs for workshops, harvest to pantry for gardens.
       score+=(supply?12:5)-steps*(supply ? .17 : .21)
-      reason+=(supply?'运料和交货':'送到书屋')+'约 '+steps+' 步。'
+      reason+=(supply?'运料和交货':live?'送回村仓':'送到书屋')+'约 '+steps+' 步。'
     }
     const chance=new SeededRng(hashSeed([v.seed,v.built.length,plot,design].join('/'))).int(-6,6)
     ranked.push({plot,design,reason,tradeoff,score:Math.round(score+chance)})

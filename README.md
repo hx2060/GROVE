@@ -1,62 +1,60 @@
 # GROVE · Living Village Simulator
 
-**GROVE — Goals and Routines for Organic Village Evolution**
+**栖木 · 溪桥农庄**　|　*Grow a village. Grow yourself.*
 
-*Grow a village. Grow yourself.*
+把每天想坚持的一件事，变成一座村庄的成长记录。
 
-**栖木 · 溪桥农庄**　由目标与习惯驱动的村庄自然演化。
+GROVE 是一个由现实目标驱动的村庄模拟器。你负责决定今天想做什么、完成得怎么样。村民会根据自己的特长、食水储备和季节，自行决定去哪里工作、应该先修什么。村庄保留了这些选择留下的痕迹。
 
-A living pixel-art village simulation where your real-world goals and daily habits shape an evolving world.
+*Goals and Routines for Organic Village Evolution.* GROVE turns progress on real-world goals into a village that grows through the decisions of its residents. This GPL edition includes a playable schematic map and a TypeScript simulation core.
 
-This GPL edition includes the simulation core and a playable browser sandbox. It runs without the separately licensed pixel-art pack. Try a daily goal, then follow the changes in building sites, food reserves, and village life.
+[快速体验](#快速体验) · [开发指南](docs/DEVELOPMENT.md) · [外部应用对接](docs/INTEGRATION.md) · [版本与迁移](docs/VERSIONS.md) · [许可](LICENSE)
 
-| GROVE | 含义 |
-| --- | --- |
-| **G** · Goals | 现实目标 |
-| **R** · Routines | 日常习惯 |
-| **O** · Organic | 自然生长 |
-| **V** · Village | 村庄 |
-| **E** · Evolution | 持续演化 |
+## 你的一天，村里的一班
 
-## 从一片林地开始
+假设你给自己定了「阅读 20 分钟」。只读了一小段，可以记为保持。完成计划记为达标，超额完成可记为优秀。每次结算，村民要在有限的工时里取水、收获、照看邻居、运货和施工。人手不足，工地就等到下一次机会。
 
-这是 v7 的独立地图沙盘和模拟核心。你可以在浏览器里从空地推进主任务，观察村民怎样分工、为什么改种、在什么地方建造，以及食物、饮水和守备怎样影响村庄。无需图片包、账号或外部 API。刷新页面会重新开始，沙盘不保存真实任务。
+| 你的记录 | 成长点 | 对村庄的影响 |
+| --- | ---: | --- |
+| 保持 | 1 | 延续习惯，获得主村施工机会 |
+| 达标 | 2 | 延续习惯，更快积累外区工程所需的点数 |
+| 优秀 | 3 | 每累计三次可触发协建，机会已满时改办庆典 |
+| 休息 | 0 | 暂停建设，村民照常生活 |
+| 失约 | 0 | 暂停建设，守备情况会影响短时事件的损失 |
 
-## 本机运行
+村民会沿着已有街道找地，也会原址改造。一个村庄可能先搭钓台，把鲜鱼送到营地。另一个村庄会先种萝卜、架风车，再烤面包。每次开工都要有实际人手和材料。你可以支持某个提案，也可以一直交给村民。
 
-建议使用 Node.js 22 和 npm。在本仓库根目录依次运行以下命令。
+## 快速体验
+
+使用 Node.js 22 或 24 和 npm。在仓库根目录运行以下命令。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-打开终端给出的本机地址。可以在地址后加 `?seed=61&days=40`，重现村庄成长到第 40 个达标日的状态。选择地块可指定远谷下一项工程。「连续完成 7 天」会逐天模拟，不会跳过村民工作。
+打开终端显示的本机地址。公开版用程序绘制的简图展示建设、工单、运输和库存，运行时不需要账号、图片包或外部服务。按钮用于模拟每一天，刷新页面会重新开始。要保存真实目标，请在自己的应用中接入[日结与存档接口](docs/INTEGRATION.md)。
 
-- `npm run typecheck` 检查类型。
-- `npm test` 检查规则、路径、库存、建设、存档、离村和守备。
-- `npm run build` 生成静态站点到 dist。构建后使用 `npm run preview` 预览。
+### 用三分钟看出区别
 
-## 模拟规则
+1. 在地址末尾加上 `?seed=61&days=30&people=0`，点一处建筑，看看谁在何时领工。
+2. 在另一个标签页打开同一地址，把 `people=0` 改为 `people=1`。地形和前 30 天的成绩保持一致，比较两边的营建顺序和居民职业。
+3. 选择一项村民提案，连续推进七天。翻看工单、食水变化和地图上的运输路线，检查提案是否真的开工。
 
-地图由村庄编号生成。开局只有林间营地，森林、沙漠、雪原、矿山的方向和水系各不相同。选择地貌后可以优先建设一处据点，完成 3 次主任务推进一个阶段，4 阶段开启相应补给。此版使用代码绘制的简图，包含相同的模拟与开拓规则。
+| 参数 | 默认值 | 含义 |
+| --- | ---: | --- |
+| `seed` | 61 | 地图种子 |
+| `people` | 0 | 初始居民组编号，影响特长与分工 |
+| `days` | 0 | 进入沙盘前模拟的达标天数，建议填 0 至 220 |
 
-每个达标日给旧村一次建设机会，并在远谷推进一道工序。旧村有 11 个地块和 14 个用途，远谷有 12 个地块和 8 类设施。地形、邻居、近期储备和种子共同影响选择。村民缺水缺粮时会不满，长期匮乏可能暂时离村，连续两次结算后仍有足够余粮和饮水就有机会回村。实际守备取决于近期记录和哨塔，失约可能造成短暂火情或库存损失。
+## 这个仓库适合谁
 
-`src/journal.ts` 管理日程，`src/village.ts` 调度居民，`src/valley.ts` 管理远谷，`src/livelihood.ts` 管理民生，`src/watch.ts` 处理守备，`open/play.ts` 是沙盘界面。已有的自定义许可证图像、图像清单、画面截图、桌面组件及个人存档均不在此仓库。
+- **想体验村庄成长**　运行网页沙盘，比较不同目标记录下的变化。
+- **想接入日历、待办或习惯应用**　从[最小示例](tests/integration-example.test.ts)开始，用一个本地日期和结果驱动一次结算。
+- **想修改模拟规则**　先读[日结流程和测试入口](docs/DEVELOPMENT.md)，再按[版本索引](docs/VERSIONS.md)选择基线。
 
-## 版本沿革
+## 版本与内容范围
 
-| 版本 | 变化 |
-| --- | --- |
-| [v3](https://github.com/hx2060/GROVE/tree/snapshot-v3) | 让每日目标推动村庄建设，居民参与生产和运输 |
-| [v4 实验分支](https://github.com/hx2060/GROVE/tree/archive/v4-experiment) | 独立探索地图生成和自主规划 |
-| [v5](https://github.com/hx2060/GROVE/tree/snapshot-v5) | 让村民接力工作，按供需轮种和选址 |
-| [v5.1](https://github.com/hx2060/GROVE/tree/snapshot-v5.1) | 村民根据劳动经历提出改建建议 |
-| [v6](https://github.com/hx2060/GROVE/tree/v0.6.0) | 扩建远谷，加入民生仓、健康、离村与守备 |
+当前文档对应 **v1.2.0**，历史开发编号为 v12。v1.0.0 从日结与存档重构开始计数。开发编号、软件版本和存档格式各自独立。
 
-早期版本的原始 Git 记录未保留。v3、v4、v5、v5.1 由留存的源码整理而成，提交时间为本次归档时间。各快照的 README 记录了移除第三方美术依赖所做的适配。
-
-## 许可
-
-本仓库内的项目代码采用 [GNU GPL 第 3 版](./LICENSE)，SPDX 标识为 `GPL-3.0-only`。软件按现状提供，不附带担保。复制、修改或再发布时请保留许可并遵守其源代码提供要求。第三方依赖由包管理器按锁文件解析，保留各自的许可。
+项目代码按 [GNU GPL v3.0 only](LICENSE) 发布。公开版包含模拟、网页简图、测试和文档。完整桌面版的第三方像素图集、切片、截图、桌面外壳及个人存档均未纳入。依赖保留各自的许可。

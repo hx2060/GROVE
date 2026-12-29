@@ -2,7 +2,7 @@ import {expect,it} from 'vitest'
 import {Village} from '../src/village'
 import {Journal} from '../src/journal'
 import {Rewards} from '../src/calendar'
-import {chooseValley,grantValley,pastValley,valleyOffers,valleyBuilt,validValley,valleyPlots} from '../src/valley'
+import {suggest,chooseValley,grantValley,pastValley,valleyOffers,valleyBuilt,validValley,valleyPlots} from '../src/valley'
 import {deposit,withdraw} from '../src/livelihood'
 import {decode} from '../src/save'
 
@@ -23,6 +23,26 @@ it('advances the two settlements together once per actual date and remembers a c
   expect(sim.valley.days).toBe(1)
   const raw=JSON.stringify({level:0,pending:false,snapshot:sim.snapshot(),book,rewards})
   expect(decode(raw,0,true).sim.valley).toEqual(sim.valley)
+})
+
+it('offers a temporary preference without forcing a site or changing the project under construction',()=>{
+  const v=new Village(0,61)
+  const before=valleyOffers(v)
+  expect(suggest(v,2)).toBe(true)
+  const updated=valleyOffers(v)
+  expect(updated.length).toBe(before.length)
+  for(const p of before){
+    const delta=updated.find(a=>a.plot===p.plot&&a.kind===p.kind)!.score-p.score
+    expect(delta).toBe(['market','mill'].includes(p.kind)?13:0)
+  }
+  const copy=Village.restore(JSON.parse(JSON.stringify(v.snapshot())))
+  expect(copy.valley.wish).toBe(2)
+  expect(chooseValley(copy,before[0])).toBe(true)
+  grantValley(copy)
+  expect(copy.valley.wish).toBe(2)
+  for(let i=0;i<4&&copy.valley.lots.length===1;i++)grantValley(copy)
+  expect(copy.valley.wish).toBe(0)
+  expect(suggest(copy,4)).toBe(false)
 })
 
 it('replays the true sequence read-only, allows two sites, follows terrain and never stalls',()=>{

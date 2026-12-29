@@ -1,4 +1,7 @@
+import {newCivic} from './civic'
 import {newFrontier,validFrontier} from './frontier'
+import {newExpansion,validExpansion} from './expansion'
+import {newDistricts,validDistricts,stepDistricts} from './districts'
 import {newLife,validLife,arrived,condition,departures,provision} from './livelihood'
 import {newValley,validValley} from './valley'
 import {newWatch,validWatch,stepWatch} from './watch'
@@ -74,6 +77,7 @@ export function task(w:Worker,village?:Village){
 const posts:(Plot|null)[]=['brook','terrace','crossing','pier',null,'meadow',...east]
 export class Village{
   schema=2
+  civic=newCivic()
   built:Deed[]=[]
   site:Site|null=null
   // Revisions keep the paid boundary step. Re-marking is a physical errand,
@@ -84,6 +88,8 @@ export class Village{
   life=newLife()
   watch=newWatch()
   frontier=newFrontier()
+  districts=newDistricts()
+  expansion=newExpansion()
   valley:ReturnType<typeof newValley>
   work:'idle'|'requested'|'working'='idle'
   get level(){return this.built.length}
@@ -91,7 +97,11 @@ export class Village{
   has(id:Plot){return this.built.some(d=>d.plot===id)}
   owns(id:Design){return this.built.some(d=>d.design===id)}
   get connected(){return this.has('crossing')}
-  get trading(){return this.has('market')&&this.has('meadow')}
+  get trading(){
+    if(this.civic?.free?.active)return this.connected&&this.has('pier')&&
+      (this.has('market')||this.valley.lots.some(l=>l.kind==='market'&&l.stage===4)||this.expansion.lots.some(l=>l.kind==='market'&&l.signal!=='packing'&&l.phase===4))
+    return this.has('market')&&this.has('meadow')
+  }
   get capacity(){return this.owns('granary')?40:24}
   get crops(){return ['小麦',fieldCrop(this),'南瓜']}
   residentAt(p:Plot){return this.residents[posts.indexOf(p)]}
@@ -182,7 +192,7 @@ export class Village{
     return {kind:'rest',key:'life'+index,title,target,id:index,left:index===1||index===3||index===2||index===0,
       duration:Math.min(120-this.clock%120,dark?120:wet?52:32),priority:0}
   }
-  private residents=[
+  residents=[
     worker('小满','农人','longhair',376,216),
     worker('阿禾','农人','curlyhair',504,248),
     worker('石头','搬运工','spikeyhair',264,144),
@@ -315,6 +325,9 @@ export class Village{
       state.built.length!==level||!state.built.every((d,i)=>d&&typeof d.reason==='string'&&eligible(state.built.slice(0,i),d.plot,d.design)))
       throw Error('Invalid village layout')
     Object.assign(sim,state)
+    if(sim.frontier&&!Object.hasOwn(sim.frontier,'streak')){
+      Object.assign(sim.frontier,{streak:0,best:0,lastSuccess:-1})
+    }
     if(typeof sim.reflag!=='boolean'||sim.reflag&&sim.site?.stage!==1)throw Error('Invalid survey')
     if(!validTrends(sim.trends))throw Error('Invalid trends')
     sim.placeSpecialists()
@@ -342,7 +355,7 @@ export class Village{
       sim.life=newLife()
       for(const w of sim.team)arrived(sim,w)
     }
-    if(!validValley(sim)||!validFrontier(sim)||!validLife(sim,sim.residents)||!validWatch(sim))throw Error('Invalid village household')
+    if(!validValley(sim)||!validFrontier(sim)||!validExpansion(sim)||!validLife(sim,sim.residents)||!validWatch(sim)||!validDistricts(sim))throw Error('Invalid village household')
     if(!data.order.includes(4)||data.order.some(i=>i!==4&&!sim.has(posts[i]!))||
        !validShipping(sim)||!validCooperation(sim)||!validRenewal(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
        ![sim.alarms,sim.wood,sim.hay,sim.permitsUsed,...sim.readyAt,...Object.keys(newPantry()).map(k=>sim.pantry[k as keyof typeof sim.pantry])]
@@ -517,6 +530,7 @@ export class Village{
 
   step(){
     this.clock++
+    stepDistricts(this)
     stepWatch(this)
     if(this.effects.length)this.effects=this.effects.filter(f=>this.clock-f.at<7)
     const e=this.incident
