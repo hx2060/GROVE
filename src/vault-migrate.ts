@@ -58,7 +58,7 @@ export function migrate9(input:unknown):Run{
     !state.coop||!state.valley||!Array.isArray(state.stock)||!Array.isArray(state.rows)||
     !Number.isSafeInteger(state.seed)||state.seed<0||state.seed>0xffffffff||
     !Array.isArray(state.expansion.lots)||state.expansion.lots.length>2048)
-    throw Error('需要完整的 v9 导出副本或 v10 存档。')
+    throw Error('需要完整的 v9 导出副本或 v10、v11 存档。')
   // Relocate expansion addresses before the old decoder verifies reachability.
   // The parser made a private copy. Never edit the source slot or raw bytes.
   checkLegacyAddresses(state.seed,state.expansion.lots)

@@ -11,15 +11,32 @@ export const valleyCount=(v:Village,kind:ValleyKind)=>v.valley.lots.reduce((sum,
 const capacity=(n:number)=>n===0?36:60+12*(n-1)
 export function supplies(v:Village){
   const {grain,fruit,fish,water}=v.life.stock
-  const waterCap=capacity(valleyCount(v,'cistern'))+4*(v.districts?.[1]?.hamlet??0)
-  return {food:grain+fruit+fish,water,foodCap:capacity(valleyCount(v,'granary')),waterCap}
+  let waterCap=capacity(valleyCount(v,'cistern'))+4*(v.districts?.[1]?.hamlet??0)
+  let foodCap=capacity(valleyCount(v,'granary'))
+  // New storage opens next shift. Once fitted, these two specialties
+  // cannot be converted into a different line and lose occupied capacity.
+  if(v.civic?.industry)for(const w of Object.values(v.civic.industry.done)){
+    const space=12*(w.level-Number(w.day===v.life.day))
+    if(w.key==='cellar')foodCap+=space
+    if(w.key==='spring')waterCap+=space
+  }
+  return {food:grain+fruit+fish,water,foodCap,waterCap}
 }
 export const foodBacklog=(v:Village)=>[v.districts[0],v.districts[2]].some(d=>d.phase==='waiting'||d.pile>0)
 export const quantity=(n:number)=>Number.isSafeInteger(n)&&n>=0
+// Count a benefit once per sector and day. A dozen tiny deposits should
+// not outweigh all the other industries in the village report.
+export function benefit(v:Village,sector:number){
+  const h=v.civic.industry
+  if(h.served[sector]!==v.life.day){h.served[sector]=v.life.day;h.uses[sector]++}
+}
 export function deposit(v:Village,item:Item,n:number){
   if(!quantity(n))return 0
   const {food,water,foodCap,waterCap}=supplies(v)
   const accepted=Math.min(n,Math.max(0,item==='water'?waterCap-water:foodCap-food))
+  // Credit an upgraded cellar only when goods occupy the added shelves.
+  if(item!=='water'&&accepted&&v.civic?.industry&&food+accepted>capacity(valleyCount(v,'granary')))
+    benefit(v,0)
   v.life.stock[item]+=accepted
   v.life.incoming[item]+=accepted
   return accepted

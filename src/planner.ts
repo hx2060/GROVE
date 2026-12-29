@@ -4,6 +4,7 @@ import {cupboard,flourStore,pollinationTicks,rackStop} from './cooperation'
 import {hashSeed,SeededRng} from './rng'
 import type {Village} from './village'
 import {neighbors,pollen} from './affinity10'
+import {popularity} from './land11'
 import {walkLength} from './paths10'
 import {settlements,valleyStart} from './frontier'
 import {supplies} from './inventory'
@@ -239,7 +240,8 @@ export function proposals(v:Village):Proposal[]{
       const distance=length(-1)
       if(!Number.isFinite(distance))continue
       const relation=fit(design,length)
-      score+=relation.score
+      const interest=popularity(v,design)
+      score+=relation.score+Math.round(interest*53)
       if(v.civic.shortage>=2&&['brook','terrace','crossing','meadow','pier',...east].includes(plot))score+=14
       if(design==='forge'){
         if(v.civic.ore>=2||v.civic.ingots)score+=18
@@ -264,6 +266,7 @@ export function proposals(v:Village):Proposal[]{
         score+=Math.max(0,12-irrigation/32)
         tradeoff='晴天要从最近的水源引水，沿街约 '+Math.ceil(irrigation/8)+' 步。'
       }
+      if(interest>.38)reason=reason.replace(/。$/,'')+'，也符合村民的专长。'
       if(relation.score)reason=reason.replace(/。$/,'')+relation.note+'。'
       if(!east.includes(plot)){
         score-=distance/38

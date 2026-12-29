@@ -1,7 +1,8 @@
 import {Village,type Worker} from './village'
 import {Journal} from './journal'
 import {Rewards} from './calendar'
-import type {Run} from './civic'
+import {newCivic,type Run} from './civic'
+import {inheritLand} from './land11'
 import {migrate9} from './vault-migrate'
 import {checkRun} from './vault-check'
 import {commitSlot} from './vault-storage'
@@ -9,7 +10,7 @@ export {readSlot,revisionChannel,type Slot} from './vault-storage'
 
 // File versions, map generation and the legacy Village schema are independent.
 // Only the v9 migration may interpret an array offset as someone's identity.
-const envelope={format:'GROVE',version:10,mapVersion:1} as const
+const envelope={format:'GROVE',version:11,mapVersion:2}
 const maxFile=6*1024*1024
 type FileData=typeof envelope & {
   snapshot:{world:ReturnType<Village['snapshot']>['world'],residents:Worker[],order:string[]}
@@ -76,8 +77,16 @@ function decodeFile(raw:string,allowOld:boolean):Run{
     if(!data||typeof data!=='object')throw Error('无法识别的存档。')
     const legacy=!Object.hasOwn(data,'version')&&!Object.hasOwn(data,'format')
     const native=data.format===envelope.format&&data.version===envelope.version&&data.mapVersion===envelope.mapVersion
-    if(!native&&!(legacy&&allowOld))throw Error('存档或地图版本不受支持。')
-    const run=native?restore(data):migrate9(data)
+    const prior=data.format===envelope.format&&data.version===10&&data.mapVersion===1
+    if(!native&&!((legacy||prior)&&allowOld))throw Error('存档或地图版本不受支持。')
+    const run=legacy?migrate9(data):restore(data)
+    if(!native){
+      const v=run.v,c=v.civic,blank=newCivic()
+      if(prior&&['identity','land','industry','seasons'].some(k=>Object.hasOwn(c,k)))throw Error('旧档含新版记录，拒绝降级。')
+      c.identity=blank.identity;c.seasons=blank.seasons;c.industry=blank.industry
+      inheritLand(v)
+      if(prior)c.events.push('从 v10 副本迁入。已建地块保留原址，新项目由居民重新评估。')
+    }
     checkRun(run)
     return run
   }catch(error){

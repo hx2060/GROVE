@@ -1,3 +1,7 @@
+import {townName} from '../src/identity11'
+import {refitReport} from '../src/industry11'
+import {seasonReport} from '../src/seasons11'
+import {geography} from '../src/land11'
 import {region,nextStation,outposts,lands,yields,steps,stage,settlements,isPost,giftTier,streakGifts,streakDays,type XY} from '../src/frontier'
 import {corridor} from '../src/corridors'
 import {districtView} from '../src/districts'
@@ -25,7 +29,7 @@ function add<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,tex
 const params=new URLSearchParams(location.search)
 const seed=Number(params.get('seed')??61)>>>0
 const start=Math.min(220,Number(params.get('days'))>>>0)
-const run=begin(seed,1)
+const run=begin(seed,1,Number(params.get('people'))>>>0)
 const {v,rewards}=run
 const {civic}=v
 let selected=0,trace=-1
@@ -120,13 +124,13 @@ function redrawPeople(){
   }
   show('roster',v.team.length+' 人在村 · '+civic.labor.beds+' 张床位'+(absent?' · '+absent+' 人暂离':''))
   el('care').className=warning?'alert':''
-  show('care',warning?'不满达 65 会预警，长期缺水缺粮可能离村。连续两天备足余粮和水可接回。':'每人每天消耗一份口粮和饮水。饥渴和不满越低越好。')
+  show('care',warning?'不满达 65 会预警，长期缺水缺粮可能离村。连续两天备足余粮和水可接回。':'每人每天至少各消耗一份口粮和饮水。饥渴和不满越低越好。')
   const watch=watchStatus(v)
   show('defense','防御 '+watch.defense+' / 10')
   show('guard',watch.detail)
   show('report',civic.loss||watch.report)
 }
-const g=region(seed)
+let g=region(seed)
 const routes=g.stations.map((_,i)=>corridor(g,i))
 const map=el('worldmap') as HTMLCanvasElement
 const c=map.getContext('2d')!
@@ -159,13 +163,13 @@ const base=terrain(overview)
 let detail:ImageData|undefined
 // Keep the full village legible as the outermost occupied cells change.
 function fitVillage(){
-  if(framed===v.expansion.lots.length)return
+  if(framed===v.life.day)return
   const all=[...g.lots,...v.expansion.lots]
   const xs=all.map(p=>p.x),ys=all.map(p=>p.y)
   const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
   const span=Math.max(930,right-left+184,(bottom-top+184)*map.width/map.height)
   village=camera({x:(left+right)/2,y:(top+bottom)/2},span)
-  framed=v.expansion.lots.length
+  framed=v.life.day
   detail=undefined
 }
 const tileSize=()=>Math.min(28,Math.floor(village.scale*47))
@@ -345,9 +349,13 @@ function redrawOrders(){
   }
 }
 function render(){
+  g=geography(v)
   drawMap()
   show('seed','村庄编号 '+seed)
-  show('day','第 '+(v.life.day+1)+' 天')
+  show('day','第 '+v.life.day+' 天')
+  show('character',townName(v)+' · '+civic.identity.reason)
+  show('season',seasonReport(v).join(' '))
+  show('refit',refitReport(v).join(' '))
   const sky=v.climate??samples[1]
   show('weather',sky.season+' · '+sky.weather)
   show('rewards','松果 '+civic.points+' 枚 · 优秀 '+civic.excellent+' 天 · 协建累计 '+civic.bonus+'/3')
@@ -380,7 +388,7 @@ el('rest').onclick=()=>advance('休息')
 el('miss').onclick=()=>advance('失约')
 el('week').onclick=()=>advance('达标',7)
 el('auto').onclick=()=>{chooseValley(v,null);redrawLots()}
-el('reset').onclick=()=>location.assign('?seed='+seed)
+el('reset').onclick=()=>location.assign('?seed='+seed+'&people='+civic.identity.people)
 el('shuffle').onclick=()=>location.assign('?seed='+Math.floor(Math.random()*1000000))
 selected=valleyOffers(v)[0]?.plot??0
 advance('达标',start)

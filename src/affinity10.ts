@@ -1,4 +1,5 @@
-import {dist,region,settlements,isPost} from './frontier'
+import {geography} from './land11'
+import {dist,settlements,isPost} from './frontier'
 import {plots,type Design,type Plot} from './growth'
 import type {ValleyKind} from './facilities'
 import type {Village} from './village'
@@ -13,7 +14,7 @@ export function cropYield(field:number,winter:boolean){
 // Bees fly a radius. Loaded villagers and cart drivers use roads instead.
 // Planning and yield both evaluate this same falloff on the seeded map.
 export function pollen(v:Village,fruit:Plot,hive:Plot){
-  const points=region(v.seed).lots
+  const points=geography(v).lots
   const travel=dist(points[plots.indexOf(fruit)],points[plots.indexOf(hive)])
   return Math.max(0,Math.min(.45,(340-travel)/530))
 }

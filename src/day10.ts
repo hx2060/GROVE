@@ -1,6 +1,12 @@
+import {commitLand,surveyLand,endSurvey} from './land11'
+import {beginSeason,demoClimate} from './seasons11'
+import {offerRefit} from './industry11'
+import {lotName} from './facilities'
+import {walkLength} from './paths10'
+import {remember,setResidents,influences,recordWork,priorities} from './identity11'
 import {Village} from './village'
 import {Journal,type Result} from './journal'
-import {Rewards,climate,localDay,samples} from './calendar'
+import {Rewards,climate,localDay} from './calendar'
 import {grades,type Run,type Grade} from './civic'
 import {valleyBuilt,valleyOffers,valleyNames,valleyStages} from './valley'
 import {designs,phases,plots,proposed} from './growth'
@@ -13,11 +19,13 @@ import {withdraw,items} from './inventory'
 import {watchStatus} from './watch'
 import {hashSeed} from './rng'
 
-export function begin(seed:number,day=localDay(new Date())):Run{
+export function begin(seed:number,day=localDay(new Date()),people=0):Run{
   const v=new Village(0,seed>>>0),book=new Journal(),rewards=new Rewards()
   // V9's constructor prepares an animation job. Shift work has its own ledger.
   for(const w of v.residents){w.job=null;w.path=[];w.elapsed=0}
   v.civic.active=true
+  v.civic.land.enabled=true
+  setResidents(v,people)
   prepareCrew(v)
   book.roll(day)
   return {v,book,rewards}
@@ -52,7 +60,7 @@ function assess(v:Village,day:number,grade:Grade){
       if(++c.bonus===3){
         c.bonus=0
         if(c.pending[0]<left){
-          c.pending[0]++
+          c.pending[0]++;c.identity.crews++
           c.events.push('三次优秀，村民自发协建，额外保留一次施工机会。')
         }else{
           for(const w of v.team){
@@ -133,8 +141,9 @@ function worksFor(v:Village,requests:Bid[]){
     if(choice){
       const site=v.site??proposed(choice),to=plots.indexOf(site.plot)
       const cost=site.stage===2||site.stage===3?1:0
-      const boost=site.stage===0&&c.pending[0]>1&&c.excellent>=3
+      const boost=site.stage===0&&c.pending[0]>1&&c.identity.crews>0
       requests.push({to,wood:cost,task:designs[site.design].name+' · '+(boost?'协建立桩清地':phases[site.stage]),finish:name=>{
+        if(boost)c.identity.crews--
         site.lastWorker=name;site.stage+=boost?2:1
         v.permitsUsed+=boost?2:1;c.pending[0]-=boost?2:1
         if(site.stage===2&&!site.part&&!['pier','market','crossing'].includes(site.plot))v.wood++
@@ -196,10 +205,13 @@ export function resolveDay(run:Run,grade:Grade,today:number,demo=false){
   const ok=result==='完成'
   if(ok&&!r.claim(d.day))return false
   if(result==='失约')book.misses++
-  c.grade=grade;c.events=[];c.orders=[];c.lastSite=-1;c.reason=''
+  c.grade=grade;c.events=[];
+  remember(v,grade)
+  c.orders=[];c.lastSite=-1;c.reason=''
   const date=new Date(d.day*86400000)
-  v.climate=demo?samples[1]:climate(new Date(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate(),12))
+  v.climate=demo?demoClimate(v.life.day+1):climate(new Date(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate(),12))
   v.life.day++
+  beginSeason(v)
   const points=assess(v,d.day,grade)
   const requests:Bid[]=[]
   const grown=v.completeTown&&valleyBuilt(v)===12
@@ -212,14 +224,40 @@ export function resolveDay(run:Run,grade:Grade,today:number,demo=false){
   if(extra){
     if(!building)v.expansion.lots.push(extra)
     const phase=building?building.phase:0
-    requests.push({to:extensionStart+v.expansion.lots.length-1,task:valleyNames[extra.kind]+' · '+valleyStages[phase],
+    requests.push({to:extensionStart+v.expansion.lots.length-1,task:lotName(extra)+' · '+valleyStages[phase],
       wood:phase===2?1:0,finish:()=>{
         extra.phase=phase+1;extra.turn=f.grants
         if(!building){extra.start=f.grants;v.valley.wish=0}
         v.expansion.recent=[];v.expansion.blocked=false;accepted=true
       }})
   }
+  const refit=ok?offerRefit(v):undefined
+  if(refit)requests.push(refit)
+  // This is a queue preference. A candidate still needs a viable site,
+  // permission, worker and stock. Only completed work consumes the request.
+  const favored=(bid:Bid)=>c.identity.priority===1?bid===refit:c.identity.priority===2&&
+    bid!==refit&&(bid.to>=extensionStart||bid.to>=valleyStart&&bid.to<postStart||!v.completeTown&&bid.to>=0&&bid.to<valleyStart)
+  const preferred=new Set(requests.filter(favored))
+  // A short-handed settlement can take only a limited number of projects
+  // per shift. Rank ongoing work, then season and local demand. Delayed
+  // permits stay on the ledger even when a ward has to wait for a builder.
+  if(requests.length>1&&v.level>=2){
+    const [farm,craft,trade,care]=influences(v)
+    const rank=(bid:Bid)=>{
+      const rotation=(hashSeed(v.life.day+'/'+bid.to+'/'+v.seed)%100)/100
+      if(bid===refit)return .4+craft+care*.7+rotation
+      if(bid.to>=extensionStart)return 1.2+rotation
+      if(bid.to>=postStart)return .65+trade*1.6+rotation
+      if(bid.to>=valleyStart)return .6+Math.max(farm,care)*1.6+rotation+Math.min(.75,c.pending[1]*.09)
+      return .55+craft*.8+rotation+Math.min(.95,c.pending[0]*.14)+(v.site?.stage===4?.5:0)
+    }
+    requests.sort((a,b)=>Number(preferred.has(b))-Number(preferred.has(a))||rank(b)-rank(a))
+    const capacity=Math.max(1,Math.ceil(v.team.length*(grade==='优秀'?.77:.56)))
+    for(const wait of requests.splice(capacity))c.events.push(wait.task+' · 先照顾当班急需，延后开工。')
+  }
+  surveyLand(v)
   const {builders,staffed}=runShift(v,requests)
+  recordWork(v,walkLength)
   // Factories can reserve only goods present at the start of the shift.
   // Deliveries arriving during this replay are available for supper and the
   // next shift. Newly loaded carts leave after today's routes finish.
@@ -231,11 +269,17 @@ export function resolveDay(run:Run,grade:Grade,today:number,demo=false){
   for(const [i,bid] of requests.entries()){
     const who=builders[i]
     if(!who){c.events.push(bid.task+'等待人手或材料，机会保留。');continue}
+    commitLand(v,bid.to)
     bid.finish(who)
+    if(preferred.has(bid)&&c.identity.priority){
+      c.events.push(priorities[c.identity.priority]+' · 已优先安排'+bid.task+'，下次由村民决定。')
+      c.identity.priority=0
+    }
     c.events.push(who+' · '+bid.task)
-    if(c.lastSite<0||bid.to>=extensionStart){c.lastSite=bid.to;c.reason=bid.task}
+    if(c.lastSite<0||bid.to>=extensionStart||bid===refit){c.lastSite=bid.to;c.reason=bid.task}
   }
   if(extra&&!building&&!accepted)v.expansion.lots.pop()
+  endSurvey(v)
   if(grown&&!accepted&&!building){
     v.expansion.recent.push(needs)
     if(v.expansion.recent.length>5)v.expansion.recent.shift()

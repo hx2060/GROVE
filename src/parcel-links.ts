@@ -18,6 +18,7 @@ export const town=(g:Region,others:Parcel[]):Addresses=>{
 type Restrictions={near:(p:XY,d:number)=>boolean,buildable:Map<string,boolean>}
 const maps=new WeakMap<Region,Restrictions>()
 function constraints(g:Region){
+  g=g.terrain??g
   let limit=maps.get(g)
   if(limit)return limit
   const bins=new Map<number,XY[]>()
@@ -58,6 +59,39 @@ export function fits(g:Region,p:Parcel){
   }
   for(let j=-48;j<=56&&ok;j+=4)if(g.shore(x,y+j)>-54)ok=false
   buildable.set(key,ok)
+  return ok
+}
+
+// Core addresses use a front lane and a shared court spine, so reject any
+// spur that would have crossed a bend, a lake or a rail depot.
+const wards=new WeakMap<Region,Map<string,boolean>>()
+export function wardFits(g:Region,p:Parcel){
+  g=g.terrain??g
+  let checked=wards.get(g)
+  if(!checked){checked=new Map();wards.set(g,checked)}
+  const key=address(p)
+  if(checked.has(key))return checked.get(key)!
+  const {col,row,x,y}=p
+  const limit=constraints(g)
+  const lane=g.lane(row,x),middle=g.lane(0,x)
+  const spine=g.column(Math.max(-2,Math.min(2,Math.floor(col/2)*2)))+54*g.side
+  const nearBank=col===1||col===2
+  let ok=fits(g,p)
+  // The two narrow river terraces permit a smaller waterside setback, the
+  // same footprint used by the v10 wharf and bridgehead.
+  if(!ok&&nearBank&&Math.abs(row)<=2&&!g.groves.some(q=>q.col===col&&q.row===row)&&!limit.near(p,51)){
+    ok=true
+    for(let j=-44;j<=34&&ok;j+=4)if(g.shore(x,y+j)>-38)ok=false
+  }
+  const dry=(x:number,y:number)=>g.shore(x,y)<-10&&!limit.near({x,y},12)
+  if(ok){
+    for(let i=Math.min(lane,middle);i<Math.max(lane,middle)&&ok;i+=5)ok=dry(spine,i)
+    for(let i=Math.min(spine,x);i<=Math.max(spine,x)&&ok;i+=5)ok=dry(i,lane)
+    for(let j=y+17;j<=lane&&ok;j+=5)ok=dry(x,j)
+    // Outer blocks reach along a side lane, never through a freight gate.
+    if(!row&&(col< -2||col>3))ok=false
+  }
+  checked.set(key,ok)
   return ok
 }
 

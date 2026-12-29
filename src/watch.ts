@@ -51,15 +51,15 @@ function aptitude(v:Village,w:Worker){
 function roster(v:Village){
   const posts=valleyCount(v,'guard'),total=v.watch.log.length
   const wins=v.watch.log.filter(d=>d.done).length
-  const trained=posts?3:Math.min(3,wins)
+  const manned=v.civic?.active?Math.min(posts,v.civic.labor.patrol):posts
+  const trained=manned?3:Math.min(3,wins)
   const candidates=trained===3&&v.connected?v.team.filter(w=>{
     const h=condition(v,w)
     return !h.away&&h.health>=35
   }).sort((a,b)=>aptitude(v,b)-aptitude(v,a)):[]
   const soldier=candidates[0]?.name??''
-  const manned=v.civic?.active?Math.min(posts,v.civic.labor.patrol):posts
   const defense=Math.min(10,wins+(manned?manned+1:0)+Number(!!soldier))
-  return {total,wins,trained,soldier,defense,posts}
+  return {total,wins,trained,soldier,defense,posts,manned}
 }
 function result(a:Alarm){
   return a.stolen&&a.item?'损失 '+a.stolen+' 份'+goods[a.item]:
@@ -72,7 +72,7 @@ export function watchStatus(v:Village){
   const defense=active?a.defense:r.defense
   const guard=soldier?'士兵'+soldier+'值守':v.connected?'村民轮值':'木桥通行后开始守备'
   const detail=active?guard+' · '+(v.incident!.retreat===null?'抵御西岸入侵':'入侵者已撤退')+' · '+result(a):
-    guard+' · '+(r.posts?r.posts+' 座哨塔常备':r.trained===3?'训练完成':'近 7 次记录还需 '+(3-r.trained)+' 次达标')
+    guard+' · '+(r.posts?r.manned+'/'+r.posts+' 座哨塔有人值班':r.trained===3?'训练完成':'近 7 次记录还需 '+(3-r.trained)+' 次达标')
   const who=a?.interceptedBy?(a.interceptedBy===a.soldier?'士兵':'')+a.interceptedBy+'击退来敌':
     active?'西岸遇袭':'来敌撤走'
   const report=a?who+' · '+result(a)+(active?'':' · 已复工'):'尚无遇袭记录'

@@ -1,5 +1,6 @@
 import {corridor} from './corridors'
-import {dist,extensionStart,isPost,postStart,region,settlements,type XY,type Hamlet} from './frontier'
+import {geography} from './land11'
+import {dist,extensionStart,isPost,postStart,settlements,type XY,type Hamlet} from './frontier'
 import type {Parcel} from './land-planner'
 import {streets,type Street} from './streets'
 import type {Village} from './village'
@@ -63,9 +64,9 @@ function graph(roads:Street[]){
   }
 }
 type Network={route:ReturnType<typeof graph>,doors:Map<number,XY>}
-const cache=new WeakMap<Village,{revision:string,nets:Map<string,Network>}>()
+const cache=new WeakMap<Village,{view:ReturnType<typeof geography>,revision:string,nets:Map<string,Network>}>()
 export function door(v:Village,id:number):XY|undefined{
-  const g=region(v.seed)
+  const g=geography(v)
   if(id===-1)return {x:g.hub.x,y:g.hub.y+16}
   if(isPost(id))return g.gates[id-postStart]
   if(id===3&&!v.connected)return {x:g.hub.x+g.side*135,y:g.lane(0,g.hub.x)}
@@ -73,10 +74,10 @@ export function door(v:Village,id:number):XY|undefined{
   return p?{x:p.x,y:p.y+17}:undefined
 }
 function network(v:Village,from:number,to:number,extra?:Parcel){
-  const g=region(v.seed)
+  const g=geography(v)
   const revision=[v.seed,v.layout,v.site?.plot,v.valley.lots.map(x=>x.plot),v.frontier.order,v.expansion.lots.map(l=>l.col+'/'+l.row)].join('|')
   let data=cache.get(v)
-  if(data?.revision!==revision){data={revision,nets:new Map()};cache.set(v,data)}
+  if(data?.view!==g||data.revision!==revision){data={view:g,revision,nets:new Map()};cache.set(v,data)}
   const lots=settlements(v,g).filter(l=>!isPost(l.id)).map(l=>({...l,phase:4}))
   const missing=[...new Set([from,to])].filter(id=>!lots.some(l=>l.id===id)).sort((a,b)=>a-b)
   const name=missing.join(',')+(extra?'+'+extra.col+'/'+extra.row:'')
@@ -105,7 +106,7 @@ function network(v:Village,from:number,to:number,extra?:Parcel){
 }
 export const lengthOf=(points:XY[])=>points.reduce((total,p,i)=>i?total+dist(p,points[i-1]):0,0)
 export function walkPath(v:Village,from:number,to:number,extra?:Parcel){
-  const g=region(v.seed)
+  const g=geography(v)
   const net=network(v,from,to,extra)
   const a=net.doors.get(from),b=net.doors.get(to)
   if(!a||!b)return []

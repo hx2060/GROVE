@@ -3,6 +3,7 @@ import {stage,postStart} from './frontier'
 import {walkLength} from './paths10'
 import {learn,fit,usesTool} from './traits'
 import {hashSeed} from './rng'
+import {demand} from './seasons11'
 
 type Job={
   to:number,task:string,cargo?:string,kind:Kind,role:Role,minutes:number,
@@ -19,9 +20,11 @@ export class Roster {
   private tools:number
   private closed=new Set<Worker>()
   private nightPosts:Record<string,number>
+  private opening:Village['life']['incoming']
   delayed:Role[]=[]
   constructor(readonly v:Village){
     const b=v.civic.labor
+    this.opening={...v.life.incoming}
     this.nightPosts=b.posts
     this.tools=v.pantry.tools
     b.posts={};b.hours={};b.total=8*v.team.length;b.used=0
@@ -32,6 +35,11 @@ export class Roster {
       const post=this.nightPosts[person.name]
       this.last.set(person,post===undefined?b.homes[person.name]??-1:postStart+post)
     }
+  }
+  // Same-day produce may feed the supper table, but has no reusable
+  // timestamp before then. Only trade from remaining opening balances.
+  onHand(k:keyof typeof this.opening){
+    return Math.max(0,this.opening[k]-this.v.life.outgoing[k])
   }
   distance(a:number,b:number){
     if(a===b)return 0
@@ -104,10 +112,21 @@ export class Roster {
       {task:'矿区采掘装车',role:'匠人',kind:'prune',cargo:'矿石'}
     ]
     const eligible=[0,1,2,3].filter(i=>stage(v,i)===4&&(i!==3||v.life.day%3===0))
-    const priority=(i:number)=>v.districts[i].trips+v.districts[i].pile+(i===3?-8:0)+(i+v.life.day)%4/4
+    const {food,water}=demand(v)
+    const stock=v.life.stock
+    // Prioritise immediate shortages, then rotate fairly. Lifetime trips
+    // previously penalised the routes that had provided the most supplies.
+    const priority=(i:number)=>{
+      const short=i===1?stock.water<water*2:i===3?v.pantry.tools<5&&v.civic.ore<4:
+        stock.grain+stock.fruit+stock.fish<food*2
+      return v.districts[i].pile+(short?-8:0)+(i+v.life.day)%4/4
+    }
     for(const i of eligible.sort((a,b)=>priority(a)-priority(b))){
       const d=v.districts[i],batch=[2,4,2,6][i]
       if(d.pile+batch>batch*(3+(i===0?d.hamlet:0)))continue
+      // No full-day mining assignment to supply an idle forge indefinitely.
+      // Include consignments already on the rails or at the loading dock.
+      if(i===3&&v.civic.ore+d.pile+d.cargo+v.civic.ingots*2>=30)continue
       const j=posts[i]
       if(this.closed.size>=Math.floor(v.team.length*.5)){
         this.delayed.push(j.role);b.waiting.push(j.task);continue

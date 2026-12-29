@@ -4,6 +4,7 @@ import {Roster} from './labor-shift'
 import {prepareCrew,recruit,supper} from './labor-crew'
 import {gather,operate} from './labor-production'
 import {deposit} from './inventory'
+import {useWorkshop,workshop} from './industry11'
 import {postStart,extensionStart} from './frontier'
 export {prepareCrew}
 export type Work={to:number,task:string,wood:number}
@@ -23,16 +24,20 @@ export function runShift(v:Village,works:Work[]):{builders:(string|null)[],staff
   prepareCrew(v)
   const c=v.civic,b=c.labor,s=new Roster(v)
   shifts.set(v,s)
-  if(c.defender&&s.book({to:c.fire?3:-1,worker:c.defender,role:'护林员',kind:'defend',task:c.fire?'西仓灭火':'协防村口',minutes:70}))b.patrol++
+  // Responding to a raid is a separate order from crewing an actual tower.
+  if(c.defender)s.book({to:c.fire?3:-1,worker:c.defender,role:'护林员',kind:'defend',task:c.fire?'西仓灭火':'协防村口',minutes:70})
   if(v.climate?.weather==='雨')deposit(v,'water',v.team.length)
   gather(s,true)
 
-  const source=v.has('camp')?0:-1
+  const saw=workshop(v,'kiln'),source=saw?.id??(v.has('camp')?0:-1)
   const need=works.reduce((n,w)=>n+w.wood,0)
   let fresh=0,onHand=v.wood
   if(v.wood<Math.max(3,need)){
     const job=s.book({to:source,role:'护林员',kind:'prune',task:'修枝采木',minutes:v.owns('lodge')?44:62,cargo:'木料'})
-    if(job){v.wood+=3;fresh=job.finish}
+    if(job){
+      v.wood+=3+(saw?.level??0);fresh=job.finish
+      if(saw)useWorkshop(v,source,'kiln')
+    }
   }
   const builders=works.map(w=>{
     if(v.wood<w.wood){b.waiting.push(w.task+'缺木料');return null}

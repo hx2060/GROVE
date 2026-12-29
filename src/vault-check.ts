@@ -1,3 +1,7 @@
+import {validateLand} from './land11'
+import {validIdentity} from './identity11'
+import {validSeasons} from './seasons11'
+import {validIndustry} from './industry11'
 import {grades,type Run} from './civic'
 import {eligible,phases,plots} from './growth'
 import {items,quantity,supplies} from './inventory'
@@ -9,7 +13,8 @@ import {validWatch} from './watch'
 import {validShipping} from './trade'
 import {validDistricts} from './districts'
 import {valleyKinds} from './facilities'
-import {valleyPlots,wishes} from './valley'
+import {validHousing} from './labor-crew'
+import {valleyPlots,wishes,valleyOptions} from './valley'
 import {traitNotes,aptitudes,validPractice} from './traits'
 import type {Village} from './village'
 
@@ -79,12 +84,12 @@ function buildings(v:Village){
     (v.completeTown||!keys.length&&!r.site),'改建记录')
   requireData(Array.isArray(a.lots)&&a.lots.length<=valleyPlots.length&&quantity(a.days)&&
     new Set(a.lots.map(l=>l.plot)).size===a.lots.length&&between(a.wish??0,0,wishes.length-1)&&
-    a.lots.every(l=>valleyPlots[l.plot]?.allowed.includes(l.kind)&&between(l.stage,1,4)&&text(l.reason)&&
+    a.lots.every(l=>valleyOptions(v,l.plot).includes(l.kind)&&between(l.stage,1,4)&&text(l.reason)&&
       text(l.worker,60)&&between(l.variant,0,3)&&quantity(l.tier))&&
     a.seed===v.seed&&Array.isArray(a.timeline)&&a.timeline.length===Math.min(a.days,48)&&
     a.lots.every(l=>a.timeline.filter(id=>id===l.plot).length===l.stage&&between(l.at,0,v.clock)&&between(l.turn,1,a.days))&&
     a.timeline.length===a.lots.reduce((n,l)=>n+l.stage,0)&&a.festivals===a.lots.reduce((n,l)=>n+l.tier,0)&&
-    (a.choice===null||valleyPlots[a.choice.plot]?.allowed.includes(a.choice.kind))&&
+    (a.choice===null||valleyOptions(v,a.choice.plot).includes(a.choice.kind))&&
     Array.isArray(a.history)&&a.history.length<=12&&a.history.every(t=>text(t)),'远谷选址')
   requireData(Array.isArray(x.lots)&&Array.isArray(x.recent)&&x.recent.length<=5&&
     typeof x.blocked==='boolean'&&x.recent.every(row=>Array.isArray(row)&&row.length<=Object.keys(pressure).length&&
@@ -156,7 +161,12 @@ export function checkRun(run:Run){
     Array.isArray(v.rows)&&v.rows.length===12&&v.rows.every(r=>between(r.stage,0,5))&&
     v.life.events.every(t=>text(t))&&validWatch(v)&&!v.incident,'世界版本')
   ledger(run)
+  requireData(validIdentity(v),'居民偏好与劳作记忆')
+  requireData(v.civic.land?.enabled&&validateLand(v),'地块位置')
+  requireData(validIndustry(v),'改造与生产账本')
+  requireData(validSeasons(v),'季节供需')
   buildings(v)
   people(v)
+  requireData(validHousing(v),'入住与床位')
   inventory(v)
 }

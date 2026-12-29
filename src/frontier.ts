@@ -1,9 +1,11 @@
 import {SeededRng,hashSeed} from './rng'
 import {plots,designs} from './growth'
 import type {Village} from './village'
-import {valleyNames} from './facilities'
+import {valleyNames,lotName} from './facilities'
 
 import {corridor} from './corridors'
+import {geography as villageMap} from './land11'
+import {influences} from './identity11'
 import {dist,type XY} from './geometry10'
 export {dist,type XY} from './geometry10'
 export const width=4096,height=4096
@@ -150,11 +152,17 @@ export function geography(seed:number){
   const gates=rotations.sort((a,b)=>travel(a)-travel(b))[0]
   return {width,height,hub,center,side,seed,stations,gates,lots,biome,shore,lane,column,river,lakes,parcel,groves}
 }
-export type Region=ReturnType<typeof geography>
-let cache:Region|undefined
-export function region(seed:number){
-  if(cache?.seed!==seed)cache=geography(seed)
-  return cache
+export type Region=ReturnType<typeof geography> & {terrain?:Region}
+// A comparison can pan over several seeds. Keep immutable terrain per seed
+// separate from each village's address book, including transit corridors.
+const terrainCache=new Map<number,Region>()
+export function region(seed:number):Region{
+  const known=terrainCache.get(seed)
+  if(known)return known
+  const g=geography(seed)
+  if(terrainCache.size>=6)terrainCache.delete(terrainCache.keys().next().value!)
+  terrainCache.set(seed,g)
+  return g
 }
 export function newFrontier(){
   return {order:[] as number[],target:-1,grants:0,streak:0,best:0,lastSuccess:-1}
@@ -179,6 +187,13 @@ export function nextStation(v:Village){
   if(v.civic?.active){
     if(v.owns('forge')&&v.civic.ore<2)costs[3]+=45
     if(v.civic.shortage)for(let i=0;i<4;i++)if(!stage(v,i))costs[i]-=18
+  }
+  if(v.civic?.land?.enabled){
+    const [farm,craft,trade,homes]=influences(v)
+    costs[0]+=farm*55
+    costs[1]+=homes*56
+    costs[2]+=trade*49
+    costs[3]+=craft*59
   }
   const travel=(i:number)=>v.civic?.active?corridor(g,i).length:dist(g.hub,g.stations[i])
   const score=(i:number)=>costs[i]+stage(v,i)*31-travel(i)/35+(v.frontier.target===i?48:0)
@@ -205,7 +220,8 @@ export function explore(v:Village,day:number){
 export const valleyStart=plots.length,postStart=23,extensionStart=postStart+outposts.length
 export const extensionNumber=(index:number)=>postStart+1+index
 export type Hamlet=XY & {id:number,kind:string,name:string,phase:number,variant:number}
-export function settlements(v:Village,g=region(v.seed)){
+export function settlements(v:Village,g=villageMap(v)){
+  if(v.civic?.land?.enabled&&!g.terrain)g=villageMap(v)
   const list:Hamlet[]=[{...g.hub,id:-1,name:giftTier(v)?'樱树广场':'林间营地',kind:'camp',phase:4,variant:v.seed%4}]
   for(const d of [...v.built,...(v.site?[v.site]:[])]){
     const id=plots.indexOf(d.plot)
@@ -219,7 +235,7 @@ export function settlements(v:Village,g=region(v.seed)){
   }
   for(let i=0;i<4;i++)if(stage(v,i))list.push({...g.stations[i],id:postStart+i,name:outposts[i],kind:outpostKinds[i],phase:stage(v,i),variant:i})
   for(const [i,l] of (v.expansion?.lots??[]).entries()){
-    list.push({...l,id:extensionStart+i,kind:l.kind,name:valleyNames[l.kind],phase:l.phase,variant:(v.seed+i*3)%4})
+    list.push({...l,id:extensionStart+i,kind:l.kind,name:lotName(l),phase:l.phase,variant:(v.seed+i*3)%4})
   }
   return list
 }

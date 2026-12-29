@@ -199,6 +199,8 @@ function plan(g:Region,i:number){
 export type Corridor=ReturnType<typeof plan>
 const plans=new WeakMap<Region,Corridor[]>()
 export function corridor(g:Region,i:number){
+  // Freight geometry belongs to the terrain, independent of town proposals.
+  g=g.terrain??g
   let routes=plans.get(g)
   if(!routes){routes=[];plans.set(g,routes)}
   return routes[i]??(routes[i]=plan(g,i))

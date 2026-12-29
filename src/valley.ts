@@ -1,12 +1,14 @@
 import {plots} from './growth'
-import {region,dist,onHomeBank,valleyStart} from './frontier'
+import {geography,popularity} from './land11'
+import {demand as portions} from './seasons11'
+import {dist,onHomeBank,valleyStart} from './frontier'
 import {neighbors} from './affinity10'
 import {walkLength} from './paths10'
 import {supplies} from './inventory'
 import type {Village} from './village'
 import {hashSeed,SeededRng} from './rng'
 
-import {valleyNames,type ValleyKind} from './facilities'
+import {valleyNames,valleyKinds,type ValleyKind} from './facilities'
 export {valleyKinds,valleyNames,valleyEffects,type ValleyKind} from './facilities'
 
 const sites=[
@@ -18,6 +20,12 @@ const sites=[
 export const valleyPlots=sites.map(([name,kinds],i)=>({
   name,x:[84,204,324,468,588,708][i%6],y:[119,137,110,126,119,132,275,255,284,261,273,252][i],allowed:kinds.split(' ') as ValleyKind[]
 }))
+// The old terrain-specific menu remains available only to the old decoder.
+// Live choice is driven by access and demand at a newly surveyed address.
+export function valleyOptions(v:Village,plot:number):readonly ValleyKind[]{
+  if(!Number.isInteger(plot)||!valleyPlots[plot])return []
+  return v.civic?.land?.enabled?valleyKinds:valleyPlots[plot].allowed
+}
 // A suggestion lasts until the next autonomous site selection. An explicit
 // reservation, finishing an open building, and a missed day leave it alone.
 export const wishes=[
@@ -47,7 +55,7 @@ export function valleyOffers(v:Village){
   const {seed,days,lots}=v.valley
   const random=new SeededRng(hashSeed(seed+'/valley/'+days))
   const n=Math.max(1,v.team.length)
-  const geo=region(v.seed)
+  const geo=geography(v)
   const live=v.civic?.active,fit=live?neighbors(v):undefined
   const reachable=(plot:number)=>!live||v.connected||onHomeBank(geo,geo.lots[plot+valleyStart])
   const occupied=[geo.hub,...v.built.map(d=>geo.lots[plots.indexOf(d.plot)]),...lots.map(l=>geo.lots[l.plot+11])]
@@ -57,15 +65,16 @@ export function valleyOffers(v:Village){
   }
   const closest=Math.min(...valleyPlots.map((_,i)=>!reachable(i)||lots.some(l=>l.plot===i)?Infinity:frontage(i)))
   const {grain,fruit,fish,water}=v.life.stock
-  const food=grain+fruit+fish,lowWater=water<n*2
+  const need=portions(v,n)
+  const food=grain+fruit+fish,lowWater=water<need.water*2
   const hurt=Object.values(v.life.people).some(p=>p.health<80||p.discontent>25)
   const demand:Record<ValleyKind,[number,string]>={
     granary:food>=24?[27,'丰收在即，仓里快放不下了']:[5,'留些余粮应对淡季'],
     cistern:lowWater?[29,'清水储备不足两天']:[4,'在溪边留一池活水'],
     clinic:hurt?[33,'有人需要照料']:[4,'村子渐大，需要就近问诊'],
     guard:v.alarms?[28,'遭遇过入侵，要提早预警']:[6,'从高处望守进村的小路'],
-    garden:food<n*2?[28,'口粮不足两天，需要稳定收成']:[7,'添一块四季供应的菜地'],
-    market:lowWater!== (food<n*2)?[25,'水粮余缺不同，可以互换']:[7,'开个两岸交换货物的去处'],
+    garden:food<need.food*2?[28,'口粮不足两天，需要稳定收成']:[7,'添一块四季供应的菜地'],
+    market:lowWater!== (food<need.food*2)?[25,'水粮余缺不同，可以互换']:[7,'开个两岸交换货物的去处'],
     lodge:hurt?[21,'给劳累的村民留一处休养地']:[5,'给新邻居留一处歇脚地'],
     mill:v.has('hill')?[16,'磨坊有了余粮，分给远谷加工']:[6,'把新谷磨成口粮']
   }
@@ -88,14 +97,14 @@ export function valleyOffers(v:Village){
     proposals.push({plot:lot.plot,kind:lot.kind,stage:lot.stage,reason:lot.reason,
       score:31+lot.stage*6+(days-lot.turn)*14+random.int(0,12)})
   }
-  if(active.length<2&&!due)valleyPlots.forEach((p,plot)=>{
+  if(active.length<2&&!due)valleyPlots.forEach((_,plot)=>{
     if(lots.some(l=>l.plot===plot)||!reachable(plot))return
     const length=(id:number)=>walkLength(v,valleyStart+plot,id)
     const access=live?length(-1):0
     if(!Number.isFinite(access))return
     const near=frontage(plot)
     const isolated=near>Math.max(156,closest+32)
-    for(const kind of p.allowed){
+    for(const kind of valleyOptions(v,plot)){
       const count=lots.filter(l=>l.kind===kind).length
       const [weight,reason]=demand[kind]
       const synergy=!live&&lots.some(l=>dist(geo.lots[11+l.plot],geo.lots[11+plot])<=149&&
@@ -114,8 +123,9 @@ export function valleyOffers(v:Village){
       const relation=partner?.score??(synergy?13:0)
       const note=partner?.note??(synergy?'，也能和邻近设施互相照应':'')
       const redundant=live&&v.civic.shortage&&count&&kind!=='lodge'?24:0
-      const score=weight+suitability+(favoured?13:0)-Math.floor(approach/23)+affinity+random.int(0,13)+relation-redundant-Math.floor(dist(geo.hub,point)/24)-(isolated?100:near>135?9:0)-count*38
-      proposals.push({plot,kind,reason:reason+(favoured?'，也符合村庄的'+wish.label+'意愿':'')+note+(live?'，村心步行 '+Math.ceil(access/8)+' 步':''),stage:0,score})
+      const specialty=popularity(v,kind)
+      const score=weight+suitability+(favoured?(v.civic?.land?.enabled?24:13):0)+Math.round(50*specialty)-Math.floor(approach/23)+affinity+random.int(0,13)+relation-redundant-Math.floor(dist(geo.hub,point)/24)-(isolated?100:near>135?9:0)-count*(v.civic?.land?.enabled?29:38)
+      proposals.push({plot,kind,reason:reason+(specialty>.36?'，顺应村中专长':'')+(favoured?'，也符合村庄的'+wish.label+'意愿':'')+note+(live?'，村心步行 '+Math.ceil(access/8)+' 步':''),stage:0,score})
     }
   })
   return proposals.sort((a,b)=>b.score-a.score||a.plot-b.plot)

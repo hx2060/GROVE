@@ -1,4 +1,5 @@
-import {dist,region,postStart,stage} from './frontier'
+import {geography,orientation} from './land11'
+import {dist,postStart,stage} from './frontier'
 import {corridor} from './corridors'
 import type {Village} from './village'
 import type {ValleyKind} from './facilities'
@@ -10,7 +11,7 @@ import {address,bank,cardinal,town,connect,fits,roadLength,type Parcel} from './
 export {front,extensionPaths,type Parcel} from './parcel-links'
 
 export function nextParcel(v:Village,kind:ValleyKind):Parcel|undefined{
-  const g=region(v.seed),lots=v.expansion.lots
+  const g=geography(v),lots=v.expansion.lots
   const occupied=town(g,lots),seen=new Set<string>()
   let best:Parcel|undefined,winner=-Infinity
   const last=lots.at(-1)
@@ -39,14 +40,15 @@ export function nextParcel(v:Village,kind:ValleyKind):Parcel|undefined{
     const access=kind==='cistern'?-Math.min(240,-g.shore(p.x,p.y))*.12:
       freight.length?-Math.min(...freight.map(i=>length(postStart+i)-corridor(g,i).length))*.09:
       kind==='market'||kind==='granary'?-Math.min(...g.gates.map(d=>dist(d,p)))*.09:0
-    const score=friends*44+close+access+shorter+bonus*2-local*9-travel*(fit ? .09 : .20)-roadLength(road)*.08+
+    const character=v.civic?.land?.enabled?Math.tanh(orientation(v,p)*.36)*31-local*24:0
+    const score=character+friends*44+close+access+shorter+bonus*2-local*9-travel*(fit ? .09 : .20)-roadLength(road)*.08+
       hashSeed(v.seed+'/'+kind+'/'+key)%11
     if(score>winner){winner=score;best=p}
   }
   return best
 }
 export function validParcel(v:Village,index:number){
-  const g=region(v.seed),lots=v.expansion.lots,p=lots[index]
+  const g=geography(v),lots=v.expansion.lots,p=lots[index]
   if(!p||![p.col,p.row,p.x,p.y].every(Number.isSafeInteger))return false
   const expected=g.parcel(p.col,p.row)
   if(p.x!==expected.x||p.y!==expected.y)return false

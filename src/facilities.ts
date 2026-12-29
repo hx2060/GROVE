@@ -4,6 +4,16 @@ export const valleyNames:Record<ValleyKind,string>={
   granary:'丰穗粮仓',cistern:'山泉水池',clinic:'山草药舍',guard:'瞭望哨塔',
   garden:'四季菜圃',market:'溪岸集市',lodge:'松间客舍',mill:'河谷磨坊'
 }
+export const guilds={
+  nursery:{name:'越冬苗圃',branch:0,effect:'优先栽种，冬季每批菜多收 2 份，仍需灌溉和农人。'},
+  repair:{name:'水力修造坊',branch:1,effect:'由匠人送铁锭来修造，单批工具多用 2 次，少花 25 分钟。'},
+  caravan:{name:'行旅集市',branch:2,effect:'有过往商队且缺木时，派人用 2 份储备餐包换 2 木。'},
+  guest:{name:'林间公寓',branch:3,effect:'增加 2 张床位，就近接待新住民，照料轮值少花 30 分钟。'}
+}
+export function guild(signal:string){
+  return Object.hasOwn(guilds,signal)?guilds[signal as keyof typeof guilds]:undefined
+}
+export function lotName(p:{kind:ValleyKind,signal:string}){return guild(p.signal)?.name??valleyNames[p.kind]}
 export const valleyEffects:Record<ValleyKind,string>={
   granary:'首仓增加 24 份容量，续建每座增加 12 份，可就近交粮',cistern:'首池增加 24 份水仓，续建每座增加 12 份，提水需派人',
   clinic:'每班最多诊疗 3 人，恢复健康并缓和不满',guard:'村民轮班巡防，协助抵御劫掠',
