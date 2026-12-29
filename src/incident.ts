@@ -10,7 +10,8 @@ export type Place={
   point:Point,access:Point,level:number,row?:number
 }
 // Service positions are on dry land and outside the protected footprints.
-// The first dwelling, well, bridge, villagers and their stored goods are never targets.
+// The first dwelling, well, bridge and villagers are never fire targets.
+// Theft is accounted separately in the household store for daily alarms.
 export const places:Place[]=[
   {name:'西岸树林',kind:'tree',point:[32,122],access:[48,120],level:4},
   {name:'西仓',kind:'house',point:[88,126],access:[72,136],level:4},
@@ -32,6 +33,7 @@ export const maxLoss=(level:number,layout=originalMask(level))=>Math.floor(affec
 export type Damage={id:number,age:number,heat:number}
 export type Incident={
   level:number, layout?:number, severity:Severity, start:number, turn:number, damage:Damage[],
+  daily?:true,
   route?:number,
   retreat:number|null, deploying:boolean, responding:boolean, buckets:string[],
   wasHit:number[], repaired:number
@@ -78,6 +80,7 @@ export function delay(event:Incident){
 
 export function validateIncident(e:Incident,level:number,now:number,layout=originalMask(level)){
   return contains(layout,'crossing')&&level===e.level&&(e.layout??originalMask(level))===layout&&[1,2,3,4].includes(e.severity)&&
+    (e.daily===undefined||e.daily===true)&&
     (e.route===undefined||Number.isInteger(e.route)&&!!fronts[e.route])&&
     Number.isInteger(e.start)&&e.start<=now&&Number.isInteger(e.turn)&&e.turn>=0&&
     (e.retreat===null||(Number.isInteger(e.retreat)&&e.retreat>=e.start&&e.retreat<=now))&&
@@ -115,13 +118,15 @@ export function duties(e:Incident,w:Worker,v:Village):Job[]{
   const ready=e.buckets.includes(w.name)
   const burns=e.damage.filter(f=>f.heat)
   const guard=e.retreat===null
-  if(guard&&(w.role==='搬运工'||v.clock-e.start>60)){
-    add('defend',[64,184],'驱赶入侵者',12,300,0,true)
+  const soldier=e.daily?v.watch.last?.soldier:''
+  if(guard&&(soldier?w.name===soldier||v.clock-e.start>48:w.role==='搬运工'||v.clock-e.start>60)){
+    const enlisted=w.name===soldier
+    add('defend',[64,184],enlisted?'士兵守卫西仓':'驱赶入侵者',enlisted?6:12,enlisted?440:300,0,true)
   }
   if(e.responding){
     for(const f of e.damage){
       const p=places[f.id],left=p.point[0]<p.access[0]
-      if(f.heat&&ready)add('douse',p.access,'扑救'+p.name,9,150+f.heat*5,f.id,left)
+      if(f.heat&&ready)add('douse',p.access,'扑救'+p.name,e.daily?9-Math.floor((v.watch.last?.defense??0)/2):9,150+f.heat*5,f.id,left)
       if(!f.heat&&!burns.length)add('repair',p.access,'修复'+p.name,16,150,f.id,left)
     }
   }
@@ -139,7 +144,12 @@ export function duties(e:Incident,w:Worker,v:Village):Job[]{
 
 export function respond(e:Incident,w:Worker,j:Job,v:Village){
   switch(j.kind){
-    case 'defend':e.retreat=v.clock;break
+    case 'defend':
+      if(e.retreat===null){
+        e.retreat=v.clock
+        if(e.daily&&v.watch.last)v.watch.last.interceptedBy=w.name
+      }
+      break
     case 'fetch':if(!e.buckets.includes(w.name))e.buckets.push(w.name);break
     case 'douse':{
       e.buckets=e.buckets.filter(name=>name!==w.name)

@@ -1,0 +1,137 @@
+import type {Village} from './village'
+import {hashSeed,SeededRng} from './rng'
+
+export const valleyKinds=['granary','cistern','clinic','guard','garden','market','lodge','mill'] as const
+export type ValleyKind=typeof valleyKinds[number]
+export const valleyNames:Record<ValleyKind,string>={
+  granary:'丰穗粮仓',cistern:'山泉水池',clinic:'山草药舍',guard:'瞭望哨塔',
+  garden:'四季菜圃',market:'溪岸集市',lodge:'松间客舍',mill:'河谷磨坊'
+}
+export const valleyEffects:Record<ValleyKind,string>={
+  granary:'扩大粮食储备，给丰收留出余地',cistern:'扩充水仓，结算时补充清水',
+  clinic:'养伤疗病，缓和不满',guard:'让村民受训值守，抵御劫掠',
+  garden:'结算时向村里供应果蔬',market:'用富余物资换回短缺的口粮或饮水',
+  lodge:'村民休养时恢复更多健康',mill:'加工谷物，增加每批口粮'
+}
+const sites=[
+  ['松风坡','guard lodge clinic granary'],['青麦台','granary mill garden lodge'],['浅水湾','cistern market mill garden'],
+  ['白鹭滩','market cistern garden clinic'],['桦林岗','guard clinic granary lodge'],['望月岭','lodge guard clinic garden'],
+  ['南坡地','garden granary lodge market'],['石榴坪','clinic garden market granary'],['上游埠','cistern mill market guard'],
+  ['水车湾','mill cistern granary market'],['榛子林','lodge clinic garden market'],['远山口','guard granary garden lodge']
+]
+export const valleyPlots=sites.map(([name,kinds],i)=>({
+  name,x:[84,204,324,468,588,708][i%6],y:[119,137,110,126,119,132,275,255,284,261,273,252][i],allowed:kinds.split(' ') as ValleyKind[]
+}))
+export const valleyStages=['选址立桩','清地备料','搭起梁架','落成启用']
+export type ValleyPick={plot:number,kind:ValleyKind}
+export type ValleyLot=ValleyPick & {
+  stage:number,variant:number,worker:string,reason:string,at:number,tier:number,turn:number
+}
+export function newValley(seed=0){
+  return {seed:seed>>>0,lots:[] as ValleyLot[],days:0,festivals:0,choice:null as ValleyPick|null,
+    latest:-1,history:[] as string[],timeline:[] as number[]}
+}
+export const hasValley=(v:Village,kind:ValleyKind)=>v.valley.lots.some(l=>l.stage===4&&l.kind===kind)
+export const valleyBuilt=(v:Village)=>v.valley.lots.filter(l=>l.stage===4).length
+const distance=(a:number,b:number)=>Math.abs(a%6-b%6)+Math.abs(Math.floor(a/6)-Math.floor(b/6))
+const same=(a:ValleyPick,b:ValleyPick)=>a.kind===b.kind&&a.plot===b.plot
+export function valleyOffers(v:Village){
+  const {seed,days,lots}=v.valley
+  const random=new SeededRng(hashSeed(seed+'/valley/'+days))
+  const n=Math.max(1,v.team.length)
+  const {grain,fruit,fish,water}=v.life.stock
+  const food=grain+fruit+fish,lowWater=water<n*2
+  const hurt=Object.values(v.life.people).some(p=>p.health<80||p.discontent>25)
+  const demand:Record<ValleyKind,[number,string]>={
+    granary:food>=24?[27,'丰收在即，仓里快放不下了']:[5,'留些余粮应对淡季'],
+    cistern:lowWater?[29,'清水储备不足两天']:[4,'在溪边留一池活水'],
+    clinic:hurt?[33,'有人需要照料']:[4,'村子渐大，需要就近问诊'],
+    guard:v.alarms?[28,'遭遇过入侵，要提早预警']:[6,'从高处望守进村的小路'],
+    garden:food<n*2?[28,'口粮不足两天，需要稳定收成']:[7,'添一块四季供应的菜地'],
+    market:lowWater!== (food<n*2)?[25,'水粮余缺不同，可以互换']:[7,'开个两岸交换货物的去处'],
+    lodge:hurt?[21,'给劳累的村民留一处休养地']:[5,'给新邻居留一处歇脚地'],
+    mill:v.has('hill')?[16,'磨坊有了余粮，分给远谷加工']:[6,'把新谷磨成口粮']
+  }
+  const proposals:(ValleyPick & {score:number,reason:string,stage:number})[]=[]
+  const active=lots.filter(l=>l.stage<4)
+  const due=active.find(l=>days-l.turn>=3)
+  for(const lot of active){
+    if(due&&lot!==due)continue
+    proposals.push({plot:lot.plot,kind:lot.kind,stage:lot.stage,reason:lot.reason,
+      score:31+lot.stage*6+(days-lot.turn)*14+random.int(0,12)})
+  }
+  if(active.length<2&&!due)valleyPlots.forEach((p,plot)=>{
+    if(lots.some(l=>l.plot===plot))return
+    const near=lots.length?Math.min(...lots.map(l=>distance(l.plot,plot))):plot%6
+    if(near>2)return
+    for(const kind of p.allowed){
+      const count=lots.filter(l=>l.kind===kind).length
+      const [weight,reason]=demand[kind]
+      const synergy=lots.some(l=>distance(l.plot,plot)===1&&
+        (kind==='mill'&&l.kind==='granary'||kind==='garden'&&l.kind==='cistern'||kind==='clinic'&&l.kind==='lodge'))
+      const affinity=new SeededRng(hashSeed(seed+'/'+plot+'/'+kind)).int(0,23)
+      const score=weight+affinity+random.int(0,13)+(synergy?13:0)-(near===2?7:0)-count*38
+      proposals.push({plot,kind,reason:reason+(synergy?'，也能和邻近设施互相照应':''),stage:0,score})
+    }
+  })
+  return proposals.sort((a,b)=>b.score-a.score||a.plot-b.plot)
+}
+export function chooseValley(v:Village,pick:ValleyPick|null){
+  if(pick&&!valleyOffers(v).some(p=>same(p,pick)))return false
+  v.valley.choice=pick?{plot:pick.plot,kind:pick.kind}:null
+  return true
+}
+// A day changes the landscape once. The local crew reuses the timber cleared
+// on its own parcel, outside the village's timed freight/navigation simulation.
+export function grantValley(v:Village){
+  const state=v.valley,offers=valleyOffers(v)
+  const picked=offers.find(o=>state.choice&&same(o,state.choice))??offers[0]
+  const rand=new SeededRng(hashSeed(state.seed+'@'+state.days))
+  state.choice=null
+  let lot:ValleyLot
+  if(picked){
+    const {plot,kind,reason}=picked
+    const current=state.lots.find(l=>l.plot===plot)
+    lot=current??{plot,kind,reason,variant:rand.int(0,3),stage:0,worker:'',at:0,tier:0,turn:0}
+    if(!current)state.lots.push(lot)
+    lot.stage++
+    state.timeline.push(plot)
+  }else{
+    const tier=Math.min(...state.lots.map(l=>l.tier))
+    lot=rand.pick(state.lots.filter(l=>l.tier===tier))
+    lot.tier++;state.festivals++
+  }
+  lot.worker=rand.pick(v.team).name
+  lot.turn=++state.days;lot.at=v.clock
+  state.latest=lot.plot
+  const step=lot.tier?'布置第 '+lot.tier+' 季花灯':valleyStages[lot.stage-1]
+  state.history.unshift('第 '+state.days+' 次 · '+valleyPlots[lot.plot].name+' · '+valleyNames[lot.kind]+' · '+step)
+  state.history.length=Math.min(12,state.history.length)
+  return lot
+}
+export function validValley(v:Village){
+  const s=v.valley,num=(n:number)=>Number.isSafeInteger(n)&&n>=0
+  if(!s||!num(s.days)||!num(s.festivals)||s.seed!==(v.seed>>>0)||!Array.isArray(s.lots)||s.lots.length>12||
+    !Array.isArray(s.history)||s.history.length!==Math.min(s.days,12)||!s.history.every(t=>typeof t==='string'&&t.length<140))return false
+  if(!Array.isArray(s.timeline)||s.timeline.length!==Math.min(s.days,48)||
+    s.timeline.some(plot=>!num(plot)||!valleyPlots[plot]))return false
+  if(!s.lots.every(l=>s.timeline.filter(plot=>plot===l?.plot).length===l?.stage&&l&&num(l.plot)&&valleyPlots[l.plot]?.allowed.includes(l.kind)&&num(l.variant)&&l.variant<4&&
+    num(l.at)&&l.at<=v.clock&&num(l.stage)&&l.stage>=1&&l.stage<=4&&num(l.turn)&&l.turn<=s.days&&l.turn>=l.stage&&
+    num(l.tier)&&typeof l.reason==='string'&&l.reason.length<120&&typeof l.worker==='string'&&l.worker.length<24))return false
+  if(s.lots.filter(l=>l.stage<4).length>2||new Set(s.lots.map(l=>l.plot)).size!==s.lots.length||
+    s.days!==s.lots.reduce((a,l)=>a+l.stage+l.tier,0)||s.festivals!==Math.max(0,s.days-48)||
+    s.festivals!==s.lots.reduce((a,l)=>a+l.tier,0)||(s.days===0?s.latest!==-1:!s.lots.some(l=>l.plot===s.latest&&l.turn===s.days)))return false
+  return s.choice===null||!!s.choice&&valleyOffers(v).some(o=>same(o,s.choice!))
+}
+
+// Only the sequence of lot indices is retained. Use today's lighting, never
+// rewind a worker, spend a permit or mutate the running village to show a past lot.
+export function pastValley(v:Village,until:number){
+  const sequence=v.valley.timeline.slice(0,until)
+  const lots=v.valley.lots.flatMap(l=>{
+    const stage=sequence.filter(plot=>plot===l.plot).length
+    return stage?[{...l,stage,tier:0,at:-100,turn:sequence.lastIndexOf(l.plot)+1}]:[]
+  })
+  const valley={...newValley(v.seed),days:sequence.length,latest:sequence.at(-1)??-1,lots,timeline:sequence}
+  return Object.assign(Object.create(v),{valley}) as Village
+}

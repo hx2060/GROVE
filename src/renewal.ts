@@ -152,7 +152,7 @@ export function validRenewal(v:Village){
     v.site||s.stage===0&&v.work!=='working'))return false
   if(r.used!==3*Object.keys(r.built).length+(s?s.stage+Number(v.work==='working'):0)||
     !v.completeTown&&r.used)return false
-  const resident=(name:string)=>v.team.some(w=>w.name===name)
+  const resident=(name:string)=>v.team.some(w=>w.name===name)||!!v.life?.people[name]?.away
   for(const id of upgradeIds){
     const a=r.seen[id],b=r.built[id]
     if(!a||!Number.isSafeInteger(a.count)||a.count<0||!Number.isSafeInteger(a.last)||a.last<0||a.last>v.clock||

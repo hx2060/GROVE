@@ -1,3 +1,4 @@
+import {condition} from './livelihood'
 import {hashSeed,SeededRng} from './rng'
 import type {Village,Worker,Job,Kind,Role} from './village'
 
@@ -95,6 +96,11 @@ export function adjust(v:Village,w:Worker,job:Job){
   const skill=experience(w,job.kind)
   let speed=1+(keen?0.24:0)+(helper?0.18:0)+(active?0.14:0)+skill*.015
   const boosts:string[]=[]
+  const wellbeing=condition(v,w)
+  if(wellbeing.health<70||wellbeing.thirst>=65||wellbeing.hunger>=65){
+    speed*=wellbeing.health<40?.65:.82
+    boosts.push('体力不支')
+  }
   if(skill>=3)boosts.push(skillOf[job.kind]+'熟手')
   if(keen||helper||active)boosts.push(keen??(helper?'热心肠':active!))
   if(v.owns('lodge')&&(job.kind==='prune'||job.kind==='stack'))speed+=.16

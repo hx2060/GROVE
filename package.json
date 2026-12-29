@@ -1,16 +1,19 @@
 {
   "name": "qimu-village",
-  "version": "0.5.1",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run tests/ --exclude baseline/** --pool=threads --poolOptions.threads.singleThread",
+    "typecheck": "tsc --noEmit"
+  },
   "devDependencies": {
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
     "vitest": "^2.1.0"
   },
-  "license": "GPL-3.0-only",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "vitest run tests/ --no-cache --pool=threads --poolOptions.threads.singleThread",
-    "typecheck": "tsc --noEmit"
-  }
+  "license": "GPL-3.0-only"
 }

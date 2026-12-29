@@ -1,3 +1,6 @@
+import {newLife,validLife,arrived,condition,departures,provision} from './livelihood'
+import {newValley,validValley} from './valley'
+import {newWatch,validWatch,stepWatch} from './watch'
 import {night,type Climate} from './calendar'
 import {advanceShipping,lineBlocked,cargoTypes,freightJob,newShipping,validShipping,type Freight} from './trade'
 import {delay,duties,interrupt,raid,respond,validateIncident,type Incident,type ResponseTask,type Severity} from './incident'
@@ -77,6 +80,9 @@ export class Village{
   reflag=false
   permitsUsed=0
   renewal=newRenewal()
+  life=newLife()
+  watch=newWatch()
+  valley:ReturnType<typeof newValley>
   work:'idle'|'requested'|'working'='idle'
   get level(){return this.built.length}
   get layout(){return maskOf(this.built)}
@@ -234,17 +240,18 @@ export class Village{
   private invite(){
     this.residents.forEach((w,i)=>{
       const id=posts[i]
-      if(id&&!this.has(id)||this.team.includes(w))return
+      if(id&&!this.has(id)||this.team.includes(w)||condition(this,w).away)return
       const spots=i<6?[w.pos,node(304,136),node(448,144),node(384,200),node(536,152)]:
         [w.pos,node(800,168),node(848,176),node(920,136),node(984,144)]
       const free=spots.find(n=>open(n)&&this.team.every(a=>[a.pos,...a.path].every(p=>distance(p,n)>=2)))
-      if(free!==undefined){w.pos=free;this.team.push(w)}
+      if(free!==undefined){w.pos=free;this.team.push(w);arrived(this,w)}
     })
   }
   clock=0
   mix=0
   events:string[]=[]
   constructor(level=0,public seed=20261226){
+    this.valley=newValley(seed)
     this.built=firstTown(level)
     this.permitsUsed=level*phases.length
     for(const w of this.residents)w.traits=disposition(seed,w.name)
@@ -329,6 +336,11 @@ export class Village{
         (w.order===undefined||Number.isInteger(w.order)&&sim.has(east[w.order]))))throw Error('Invalid village snapshot')
     sim.residents.splice(0,data.residents.length,...data.residents)
     sim.team=data.order.map(i=>sim.residents[i])
+    if(state.life===undefined){
+      sim.life=newLife()
+      for(const w of sim.team)arrived(sim,w)
+    }
+    if(!validValley(sim)||!validLife(sim,sim.residents)||!validWatch(sim))throw Error('Invalid village household')
     if(!data.order.includes(4)||data.order.some(i=>i!==4&&!sim.has(posts[i]!))||
        !validShipping(sim)||!validCooperation(sim)||!validRenewal(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
        ![sim.alarms,sim.wood,sim.hay,sim.permitsUsed,...sim.readyAt,...Object.keys(newPantry()).map(k=>sim.pantry[k as keyof typeof sim.pantry])]
@@ -353,6 +365,7 @@ export class Village{
     return jobs
   }
   private assign(){
+    departures(this)
     if(this.team.length<this.residents.length)this.invite()
     if(this.work==='requested'&&this.team.every(w=>![w.pos,...w.path].some(n=>stall.blocks.has(n))))this.work='working'
     const taken=new Set(this.team.map(w=>w.job?.key))
@@ -427,6 +440,7 @@ export class Village{
       case 'sow':r.stage=1;r.waiting=0;break
       case 'water':w.water--;r.wet=true;r.age=0;r.waiting=0;break
       case 'fill':
+        provision(this,'fill')
         w.water=well?3:2
         if(well)well.uses++
         else observeNeed(this,'well',w)
@@ -437,6 +451,7 @@ export class Village{
       case 'store':
         // Keep room for hand deliveries while no carrier lives here.
         if(this.stock.length>=this.capacity){this.localUse++;this.stock.pop()}
+        provision(this,'store')
         this.stock.push(w.cargo);w.cargo='';break
       case 'load':
         if(this.stock.length){w.cargo=this.stock.shift()!;w.westbound=true}
@@ -449,7 +464,7 @@ export class Village{
         if(net)net.uses++
         else observeNeed(this,'net',w)
         w.cargo='鲜鱼';break
-      case 'land':this.caught++;this.marketFish+=j.id;w.cargo='';break
+      case 'land':provision(this,'land');this.caught++;this.marketFish+=j.id;w.cargo='';break
       case 'supply':
         if(this.wood>0){this.wood--;w.cargo='建材'}
         break
@@ -500,6 +515,7 @@ export class Village{
 
   step(){
     this.clock++
+    stepWatch(this)
     if(this.effects.length)this.effects=this.effects.filter(f=>this.clock-f.at<7)
     const e=this.incident
     if(e){

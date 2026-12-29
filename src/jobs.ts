@@ -1,3 +1,4 @@
+import {provision} from './livelihood'
 import {fields} from './world'
 import {east,land} from './growth'
 import {node,xy,distance} from './navigation'
@@ -50,7 +51,11 @@ export function openings(v:Village,w:Worker,board:readonly WorkNeed[]=needs(v)){
   const helps=w.traits.includes('热心肠')
   const nearby=xy(w.pos)[0]>184&&xy(w.pos)[0]<560
   const tendsRows=farmer||v.has('brook')&&(keeper||carrier||helps&&!eastWorker)
-  if(tendsRows&&!w.water&&(farmer||helps))offer('fill',node(360,152),'井边取水',7,farmer?80:0)
+  const water=v.life.stock.water
+  if(v.life.day&&v.has('brook')&&v.work==='idle'&&(farmer||keeper||carrier)&&water<v.team.length*2)
+    offer('fill',node(360,152),'为村里备饮水',7,water<v.team.length?105:62,0,false,'drinkingWater',!farmer,
+      '村仓还剩 '+water+' 份饮水，先备足两天')
+  else if(tendsRows&&!w.water&&(farmer||helps))offer('fill',node(360,152),'井边取水',7,farmer?80:0)
   for(const n of board){
     const {kind,key,id,target,title,priority,reason}=n
     switch(kind){
@@ -158,7 +163,7 @@ export function finishWorkshop(v:Village,w:Worker,j:Job){
       break
     }
     case 'pantry':
-      if(w.cargo==='苹果')p.apples=Math.min(16,p.apples+1)
+      if(w.cargo==='苹果'){p.apples=Math.min(16,p.apples+1);provision(v,'orchard')}
       if(w.cargo==='蜂蜜')p.honey=Math.min(16,p.honey+1)
       if(w.cargo==='农具'){p.repaired++;p.tools=Math.min(36,p.tools+14)}
       else{

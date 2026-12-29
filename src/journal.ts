@@ -1,3 +1,6 @@
+import {grantValley} from './valley'
+import {settleNeeds} from './livelihood'
+import {recordDay} from './watch'
 import {phases,plots} from './growth'
 import {upgradeIds} from './renewal'
 import type {Rewards} from './calendar'
@@ -82,8 +85,10 @@ export class Journal {
   settle(result:Result,today:number,r:Rewards,v:Village){
     const c=this.current
     if(!c.title||c.result||today<c.day||c.day<=r.last)return false
+    if(!recordDay(v,result,c.day))return false
     if(result==='完成'){
       if(!r.claim(c.day))return false
+      grantValley(v)
       // Reserve the unfinished village first, including already queued stages.
       // Only today's new success can become a minor works credit.
       const reserved=v.permitsUsed+(plots.length-v.level)*phases.length-
@@ -92,9 +97,9 @@ export class Journal {
       if(v.incident)v.requestAid()
       else beginEarned(v,r)
     }else if(result==='失约'){
-      if(v.connected&&!v.incident&&!v.requestRaid(1))return false
       this.misses++
     }
+    settleNeeds(v,result)
     c.result=result
     this.roll(today)
     return true

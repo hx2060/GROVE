@@ -102,6 +102,6 @@ export function ground(x:number,y:number):Ground{
 }
 export const tiles=Array.from({length:ROWS},(_,j)=>Array.from({length:COLS},(_,i)=>ground(i*TILE+8,j*TILE+8)))
 export const views={
-  all:[320,176,1],grove:[800,176,1], bridge:[175,155,2],homes:[404,109,2], farm:[419,243,2]
+  all:[320,176,1],grove:[800,176,1],valley:[1440,176,1], bridge:[175,155,2],homes:[404,109,2], farm:[419,243,2]
 } as const
 export type View=keyof typeof views

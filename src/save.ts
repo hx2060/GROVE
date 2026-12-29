@@ -1,3 +1,4 @@
+import {importWatch} from './watch'
 import {renewalOffers,upgradeIds} from './renewal'
 import {readCheckpoint} from './growth'
 import {Journal} from './journal'
@@ -16,6 +17,7 @@ export function decode(raw:string|null,seed:number,strict=false){
   const snapshot=data?.snapshot
   const current=snapshot?.world?.schema===2
   const sim=snapshot?Village.restore(snapshot):Village.fromCheckpoint(cp.level,cp.pending,seed)
+  if(snapshot&&!snapshot.world?.watch)importWatch(sim,book)
   if(data&&(data.level!==sim.level||data.pending!==(sim.work!=='idle')))throw Error('Checkpoint mismatch')
   if(strict&&(!snapshot||book.current.day<0))throw Error('Incomplete transfer')
   const min=sim.permitsUsed
@@ -27,6 +29,7 @@ export function decode(raw:string|null,seed:number,strict=false){
   // next building can fund steps. Years of gifts cannot instantly fill the east.
   if(!current)sim.permitsUsed=cp.level===8?rewards.days:Math.max(min,rewards.days-4)
   if(current){
+    if(sim.valley.days>rewards.days)throw Error('Invalid valley progress')
     const credits=ledger?.renewals??0
     if(!Number.isSafeInteger(credits)||credits<sim.renewal.used||credits>upgradeIds.length*3||
       credits>rewards.days-sim.permitsUsed)throw Error('Invalid renewal credits')
