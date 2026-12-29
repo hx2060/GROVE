@@ -28,7 +28,7 @@ export function openings(v:Village,w:Worker,board:readonly WorkNeed[]=needs(v)){
     if(w.cargo==='木料')offer('stack',v.woodStore,v.has('camp')?'木料归堆':'临时堆放木料',4)
     else if(w.cargo==='草料')offer('feed',node(96,240),'投喂羊群',7,0,0,true)
     else if(w.cargo==='鲜鱼'){
-      if(v.has('market'))offer('land',node(160,216),'鲜鱼上架',6,1,1,true)
+      if(v.has('market'))offer('land',node(160,216),'鲜鱼上架',v.renewal.built.net?3:6,1,1,true)
       else offer('land',node(120,144),'渔获入仓',5,0,0,true)
     }else if(w.cargo==='面粉袋'){
       const id=w.order!,plot=east[id]

@@ -1,7 +1,8 @@
 import {designs,land,phases,plots,type Design,type Site} from './growth'
 import {distance,node} from './navigation'
 import {fit} from './traits'
-import type {Village,Worker,Job} from './village'
+import {upgrades} from './renewal'
+import type {Village,Worker,Job,Role} from './village'
 
 export type Construction='stake'|'clear'|'supply'|'unload'|'foundation'|'build'|'finish'
 const kindByStep:Construction[]=['stake','clear','foundation','build','finish']
@@ -57,6 +58,13 @@ export function atWork(v:Village){
   return v.team.find(w=>w.job?.key==='construction'||w.cargo==='建材')
 }
 
+function bid(w:Worker,trade:Role,kind:Construction,target:number,title:string,duration:number,left:boolean):Job{
+  const assist=w.role!==trade&&w.role!=='护林员'
+  const experience=w.role===trade?25:w.role==='护林员'?12:0
+  const priority=300+experience+fit(w,kind,assist)-distance(w.pos,target)*(w.traits.includes('健步')?.35:.72)
+  return {kind,target,title,duration,priority,key:'construction',id:0,left,assist}
+}
+
 export function construction(v:Village,w:Worker):Job|undefined{
   const s=v.site
   if(s&&v.reflag&&s.stage===1&&!w.freight&&!w.cargo){
@@ -65,9 +73,24 @@ export function construction(v:Village,w:Worker):Job|undefined{
       id:plots.indexOf(s.plot),key:'reflag',left:land[s.plot].site[0]<land[s.plot].stand[0],
       reason:'改选后的用地要重新插旗，不另用松果'}
   }
-  if(!s||v.work!=='working'||w.freight||w.cargo&&w.cargo!=='建材')return
+  if(v.work!=='working'||w.freight||w.cargo&&w.cargo!=='建材')return
   const carrying=v.team.find(p=>p.cargo==='建材')
   if(carrying&&carrying!==w)return
+  const repair=v.renewal.site
+  if(repair){
+    const {id,stage}=repair
+    const {stand,site,name,steps}=upgrades[id]
+    if(stage===1&&!carrying){
+      if(v.wood<1)return
+      return bid(w,'搬运工','supply',v.woodStore,'为'+name+'领料',5,false)
+    }
+    const job=bid(w,stage===1?'搬运工':'匠人',stage===0?'stake':stage===1?'unload':'finish',
+      node(...stand),steps[stage],[10,6,18][stage],site[0]<stand[0])
+    job.reason=repair.proposer+'提议 · '+name
+    if(!stage&&repair.proposer===w.name)job.priority+=35
+    return job
+  }
+  if(!s)return
   const site=activeArea(s)
   let kind=kindByStep[s.stage],target=node(...site.stand)
   let title=operation(s)
@@ -81,10 +104,7 @@ export function construction(v:Village,w:Worker):Job|undefined{
   }
   const trade=kind==='supply'||kind==='unload'?'搬运工':kind==='clear'?'护林员':atField(s)?'农人':
     s.design==='orchard'||s.design==='apiary'?'园丁':'匠人'
-  const assist=w.role!==trade&&w.role!=='护林员'
-  const experience=w.role===trade?25:w.role==='护林员'?12:0
-  const priority=300+experience+fit(w,kind,assist)-distance(w.pos,target)*(w.traits.includes('健步')?.35:.72)
-  return {kind,target,title,duration,priority,key:'construction',id:0,left:site.site[0]<site.stand[0],assist}
+  return bid(w,trade,kind,target,title,duration,site.site[0]<site.stand[0])
 }
 
 // Derive progress entirely from preserved state. Never start a timer on

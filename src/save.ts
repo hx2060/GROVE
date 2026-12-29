@@ -1,3 +1,4 @@
+import {renewalOffers,upgradeIds} from './renewal'
 import {readCheckpoint} from './growth'
 import {Journal} from './journal'
 import {Rewards} from './calendar'
@@ -25,5 +26,16 @@ export function decode(raw:string|null,seed:number,strict=false){
   // Existing keepsakes stay earned. Only outstanding progress on the old
   // next building can fund steps. Years of gifts cannot instantly fill the east.
   if(!current)sim.permitsUsed=cp.level===8?rewards.days:Math.max(min,rewards.days-4)
+  if(current){
+    const credits=ledger?.renewals??0
+    if(!Number.isSafeInteger(credits)||credits<sim.renewal.used||credits>upgradeIds.length*3||
+      credits>rewards.days-sim.permitsUsed)throw Error('Invalid renewal credits')
+    rewards.renewals=credits
+    const choice=ledger?.preference
+    if(choice!==undefined){
+      if(!renewalOffers(sim).some(offer=>offer.id===choice))throw Error('Invalid renewal preference')
+      rewards.preference=choice
+    }
+  }
   return {sim,rewards,book,migrated:!!data&&!current}
 }

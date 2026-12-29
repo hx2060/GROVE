@@ -23,16 +23,19 @@ export function fieldCrop(v:Village){
   return v.trends.crop||(v.owns('carrot')?'胡萝卜':'甘蓝')
 }
 
-// Only actual westbound deliveries contribute. Two small bundles make one ration.
+// Only actual westbound deliveries contribute. The first run after building
+// a drying rack also dries any bundle left over from the old two-bundle rule.
 export function receiveFodder(v:Village,cargo:string){
   const s=v.trends
+  const rack=v.renewal.built.hay
   let gain=0
   if(cargo==='胡萝卜')gain=3
   else if(cargo==='面粉'||cargo==='小麦'||cargo==='甘蓝'){
     s.straw++
-    if(s.straw===2){gain=1;s.straw=0}
+    if(rack||s.straw===2){gain=rack?s.straw:1;s.straw=0}
   }
   const added=Math.min(gain,Math.max(0,18-v.hay))
+  if(rack&&cargo!=='胡萝卜')rack.uses+=added
   s.deliveredHay+=added
   v.hay+=added
 }

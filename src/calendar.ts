@@ -1,3 +1,5 @@
+import type {Upgrade} from './renewal'
+
 export const seasons=['春','夏','秋','冬'] as const
 export type Climate={season:typeof seasons[number],weather:'晴'|'雨'|'雪',hour:number}
 export function localDay(date:Date){
@@ -21,6 +23,9 @@ export const night=(a:Climate)=>a.hour>=20||a.hour<6
 export class Rewards{
   days=0
   last=-1
+  // A subset of completed dates, never inferred from an old keepsake balance.
+  renewals=0
+  preference?:Upgrade
   claim(day:number){
     if(day<=this.last)return false
     this.days++

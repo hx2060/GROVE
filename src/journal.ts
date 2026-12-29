@@ -1,3 +1,5 @@
+import {phases,plots} from './growth'
+import {upgradeIds} from './renewal'
 import type {Rewards} from './calendar'
 import type {Village} from './village'
 
@@ -9,7 +11,10 @@ export function nextGift(days:number):readonly [number,string]{
   return gifts.find(([goal])=>goal>days)??[365+30*(1+Math.floor((days-365)/30)),'新一季花色']
 }
 export function beginEarned(v:Village,r:Rewards){
-  return r.days>v.permitsUsed&&v.requestBuild()
+  if(!v.completeTown)return r.days-r.renewals>v.permitsUsed&&v.requestBuild()
+  if(r.renewals<=v.renewal.used||!v.requestRenewal(r.preference))return false
+  delete r.preference
+  return true
 }
 // Only automatic redemption of an existing backlog waits. A new daily
 // completion is an explicit action and can still start work immediately.
@@ -79,6 +84,11 @@ export class Journal {
     if(!c.title||c.result||today<c.day||c.day<=r.last)return false
     if(result==='完成'){
       if(!r.claim(c.day))return false
+      // Reserve the unfinished village first, including already queued stages.
+      // Only today's new success can become a minor works credit.
+      const reserved=v.permitsUsed+(plots.length-v.level)*phases.length-
+        (v.site?.stage??0)-Number(!!v.site&&v.work!=='idle')
+      if(r.days>reserved+r.renewals&&r.renewals<upgradeIds.length*3)r.renewals++
       if(v.incident)v.requestAid()
       else beginEarned(v,r)
     }else if(result==='失约'){

@@ -88,7 +88,7 @@ export type Site=Deed & {
 export function proposed(d:Deed):Site{
   return {plot:d.plot,design:d.design,reason:d.reason,stage:0,part:0,delivered:false,lastWorker:''}
 }
-export const checkpointKey='forest-widget-v5-growth-1'
+export const checkpointKey='forest-widget-v51-growth-1'
 export type Checkpoint={level:number,pending:boolean}
 export function readCheckpoint(raw:string|null):Checkpoint{
   try{

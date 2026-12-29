@@ -69,7 +69,7 @@ export const landmarks:Landmark[]=[
   {name:'水井',plot:'brook',bounds:[well[0]-17,well[1]-23,34,26],describe:v=>{
     const farmers=v.team.filter(w=>w.role==='农人')
     const water=farmers.reduce((total,w)=>total+w.water,0)
-    return '农人储水 '+water+'/'+farmers.length*2+' · 可灌 '+water+' 垄'
+    return '农人储水 '+water+'/'+farmers.length*(v.renewal.built.well?3:2)+' · 可灌 '+water+' 垄'
   }},
   {name:'东岸货栈',plot:'brook',bounds:[270,110,20,36],describe:v=>'待运 '+v.stock.length+' 箱'+(v.stock.length?' · 下一箱'+v.stock[0]:'')},
   ...homes,...groves,

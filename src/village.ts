@@ -5,6 +5,7 @@ import {bit,maskOf,firstTown,fieldPlots,designs,plots,phases,eligible,proposed,e
 import {type Point} from './world'
 import {proposals} from './planner'
 import {construction,twoStops,siteMotion,type Construction} from './worksite'
+import {newRenewal,validRenewal,startRenewal,finishRenewalStep,observeNeed,tableBreaks,seats,type Upgrade} from './renewal'
 import {newTrends,updateTrends,receiveFodder,fieldCrop,validTrends} from './economy'
 import {newCooperation,validCooperation,needs,remember,type WorkNeed} from './cooperation'
 import {openings,finishWorkshop,newPantry,type WorkshopJob} from './jobs'
@@ -75,6 +76,7 @@ export class Village{
   // with no claim on another day, timber, tools or work experience.
   reflag=false
   permitsUsed=0
+  renewal=newRenewal()
   work:'idle'|'requested'|'working'='idle'
   get level(){return this.built.length}
   get layout(){return maskOf(this.built)}
@@ -99,6 +101,7 @@ export class Village{
     return this.layout|(this.site?.plot==='crossing'&&this.site.stage===4?bit('crossing'):0)
   }
   suggestions(){return proposals(this)}
+  requestRenewal(id?:Upgrade){return startRenewal(this,id)}
   get editable(){return !this.incident&&this.work==='idle'&&this.site?.stage===1}
   revise(plot:Plot,design:Design){
     const d=this.editable&&this.suggestions().find(p=>p.plot===plot&&p.design===design)
@@ -312,7 +315,7 @@ export class Village{
       (s.part!==0&&!(s.part===1&&twoStops(s)))||s.delivered&&s.stage!==2&&s.stage!==3||
       s.part>0&&(s.stage===2||s.stage===3)&&!s.delivered||
       sim.work==='idle'&&(s.stage===0||s.delivered||s.part)))throw Error('Invalid construction site')
-    if(!['idle','requested','working'].includes(sim.work)||sim.work!=='idle'&&!s||
+    if(!['idle','requested','working'].includes(sim.work)||sim.work!=='idle'&&!s&&!sim.renewal?.site||
       sim.work==='requested'&&s?.plot!=='market'||
       !Array.isArray(sim.rows)||sim.rows.length!==12||!Array.isArray(sim.stock)||
       !Number.isSafeInteger(sim.clock)||sim.clock<0||!Number.isFinite(sim.mix)||sim.mix<0||sim.mix>=1||
@@ -327,7 +330,7 @@ export class Village{
     sim.residents.splice(0,data.residents.length,...data.residents)
     sim.team=data.order.map(i=>sim.residents[i])
     if(!data.order.includes(4)||data.order.some(i=>i!==4&&!sim.has(posts[i]!))||
-       !validShipping(sim)||!validCooperation(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
+       !validShipping(sim)||!validCooperation(sim)||!validRenewal(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
        ![sim.alarms,sim.wood,sim.hay,sim.permitsUsed,...sim.readyAt,...Object.keys(newPantry()).map(k=>sim.pantry[k as keyof typeof sim.pantry])]
         .every(n=>Number.isSafeInteger(n)&&n>=0))
       throw Error('Invalid village ledger')
@@ -343,7 +346,7 @@ export class Village{
     // Once the flock has eaten, finish collecting the wool before handing
     // over the watch. A night shift must not repeatedly feed without shearing.
     const pause=this.reflag||w.role==='牧人'&&this.fedUntil>0?undefined:this.leisure(w)
-    if(pause)return [pause]
+    if(pause)return tableBreaks(this,w,pause)
     const site=construction(this,w)
     const jobs=openings(this,w,board)
     if(site)jobs.unshift(site)
@@ -408,20 +411,26 @@ export class Village{
       return
     }
     const r=this.rows[j.id]
-    switch(j.kind){
+    const {well,net,table}=this.renewal.built
+    if(j.key==='construction'&&this.renewal.site&&j.kind!=='supply')finishRenewalStep(this,w)
+    else switch(j.kind){
       case 'pack':w.freight=cargoTypes[j.id];break
       case 'board':
         this.ship.hold.push(w.freight!)
         delete w.freight
         break
-      case 'cut':w.cargo='草料';break
+      case 'cut':w.cargo='草料';observeNeed(this,'hay',w);break
       case 'hay':if(this.hay){this.hay--;w.cargo='草料'}break
       case 'feed':w.cargo='';this.fedUntil=this.clock+38;break
       case 'shear':this.wool++;this.fedUntil=0;break
       case 'mill':w.cargo='面粉';this.flour++;this.pantry.flour=Math.min(24,this.pantry.flour+1);break
       case 'sow':r.stage=1;r.waiting=0;break
       case 'water':w.water--;r.wet=true;r.age=0;r.waiting=0;break
-      case 'fill':w.water=2;break
+      case 'fill':
+        w.water=well?3:2
+        if(well)well.uses++
+        else observeNeed(this,'well',w)
+        break
       case 'harvest':
         if(j.id>=4&&j.id<8&&!this.trends.nextCrop)this.trends.harvests++
         w.cargo=this.crops[Math.floor(j.id/4)];r.stage=0;r.waiting=0;this.harvested++;break
@@ -435,7 +444,11 @@ export class Village{
       case 'deliver':
         receiveFodder(this,w.cargo)
         w.cargo='';delete w.westbound;this.delivered++;break
-      case 'fish':this.fishReady[j.id]=this.clock+90;w.cargo='鲜鱼';break
+      case 'fish':
+        this.fishReady[j.id]=this.clock+(net?60:90)
+        if(net)net.uses++
+        else observeNeed(this,'net',w)
+        w.cargo='鲜鱼';break
       case 'land':this.caught++;this.marketFish+=j.id;w.cargo='';break
       case 'supply':
         if(this.wood>0){this.wood--;w.cargo='建材'}
@@ -449,7 +462,10 @@ export class Village{
       case 'rest':
         if(j.key.startsWith('life'))w.restedAt=this.clock
         if(j.key.startsWith('life')&&this.pantry.rations&&w.fed===0){
-          this.pantry.rations--;this.pantry.meals++;w.fed=5
+          const seated=table&&j.key==='lifeSeat'+w.pos&&seats.includes(w.pos)
+          this.pantry.rations--;this.pantry.meals++;w.fed=seated?8:5
+          if(table&&seated)table.uses++
+          else if(!table)observeNeed(this,'table',w)
         }
         break
       case 'prune':this.branchReady[j.id]=this.clock+110;w.cargo='木料';break
