@@ -1,3 +1,4 @@
+import {plots} from './growth'
 import {region,dist} from './frontier'
 import type {Village} from './village'
 import {hashSeed,SeededRng} from './rng'
@@ -23,24 +24,42 @@ const sites=[
 export const valleyPlots=sites.map(([name,kinds],i)=>({
   name,x:[84,204,324,468,588,708][i%6],y:[119,137,110,126,119,132,275,255,284,261,273,252][i],allowed:kinds.split(' ') as ValleyKind[]
 }))
+// A suggestion lasts until the next autonomous site selection. An explicit
+// reservation, finishing an open building, and a missed day leave it alone.
+export const wishes=[
+  {label:'自主',kinds:[]},
+  {label:'农耕',kinds:['garden','cistern','granary']},
+  {label:'工贸',kinds:['mill','market']},
+  {label:'安居',kinds:['lodge','clinic','guard']}
+] as const
+export function suggest(v:Village,index:number){
+  if(!Number.isInteger(index)||!wishes[index]||v.valley.lots.length>=valleyPlots.length)return false
+  v.valley.wish=index
+  return true
+}
 export const valleyStages=['选址立桩','清地备料','搭起梁架','落成启用']
 export type ValleyPick={plot:number,kind:ValleyKind}
 export type ValleyLot=ValleyPick & {
   stage:number,variant:number,worker:string,reason:string,at:number,tier:number,turn:number
 }
 export function newValley(seed=0){
-  return {seed:seed>>>0,lots:[] as ValleyLot[],days:0,festivals:0,choice:null as ValleyPick|null,
+  return {seed:seed>>>0,wish:0,lots:[] as ValleyLot[],days:0,festivals:0,choice:null as ValleyPick|null,
     latest:-1,history:[] as string[],timeline:[] as number[]}
 }
 export const hasValley=(v:Village,kind:ValleyKind)=>v.valley.lots.some(l=>l.stage===4&&l.kind===kind)
 export const valleyBuilt=(v:Village)=>v.valley.lots.filter(l=>l.stage===4).length
-const distance=(a:number,b:number)=>Math.abs(a%6-b%6)+Math.abs(Math.floor(a/6)-Math.floor(b/6))
 const same=(a:ValleyPick,b:ValleyPick)=>a.kind===b.kind&&a.plot===b.plot
 export function valleyOffers(v:Village){
   const {seed,days,lots}=v.valley
   const random=new SeededRng(hashSeed(seed+'/valley/'+days))
   const n=Math.max(1,v.team.length)
   const geo=region(v.seed)
+  const occupied=[geo.hub,...v.built.map(d=>geo.lots[plots.indexOf(d.plot)]),...lots.map(l=>geo.lots[l.plot+11])]
+  const frontage=(plot:number)=>{
+    const p=geo.lots[plot+11]
+    return Math.min(...occupied.map(k=>dist(k,p)))
+  }
+  const closest=Math.min(...valleyPlots.map((_,i)=>lots.some(l=>l.plot===i)?Infinity:frontage(i)))
   const {grain,fruit,fish,water}=v.life.stock
   const food=grain+fruit+fish,lowWater=water<n*2
   const hurt=Object.values(v.life.people).some(p=>p.health<80||p.discontent>25)
@@ -64,23 +83,25 @@ export function valleyOffers(v:Village){
   }
   if(active.length<2&&!due)valleyPlots.forEach((p,plot)=>{
     if(lots.some(l=>l.plot===plot))return
-    const near=lots.length?Math.min(...lots.map(l=>distance(l.plot,plot))):plot%6
-    if(near>2)return
+    const near=frontage(plot)
+    const isolated=near>Math.max(156,closest+32)
     for(const kind of p.allowed){
       const count=lots.filter(l=>l.kind===kind).length
       const [weight,reason]=demand[kind]
-      const synergy=lots.some(l=>distance(l.plot,plot)===1&&
+      const synergy=lots.some(l=>dist(geo.lots[11+l.plot],geo.lots[11+plot])<=149&&
         (kind==='mill'&&l.kind==='granary'||kind==='garden'&&l.kind==='cistern'||kind==='clinic'&&l.kind==='lodge'))
       const affinity=new SeededRng(hashSeed(seed+'/'+plot+'/'+kind)).int(0,23)
       const point=geo.lots[plot+11]
       const terrain=geo.biome(point.x,point.y)
       const shore=-geo.shore(point.x,point.y)
-      const approach=Math.min(dist(point,geo.hub),...lots.map(l=>dist(point,geo.lots[11+l.plot])))
+      const approach=near
       const suitability=(kind==='garden'?(terrain===0?8:-16):
         kind==='cistern'||kind==='market'?(shore<105?13:-4):
         kind==='guard'&&terrain===3?15:kind==='lodge'&&terrain===2?9:0)
-      const score=weight+suitability-Math.floor(approach/23)+affinity+random.int(0,13)+(synergy?13:0)-(near===2?7:0)-count*38
-      proposals.push({plot,kind,reason:reason+(synergy?'，也能和邻近设施互相照应':''),stage:0,score})
+      const wish=wishes[v.valley.wish??0]
+      const favoured=wish.kinds.some(k=>k===kind)
+      const score=weight+suitability+(favoured?13:0)-Math.floor(approach/23)+affinity+random.int(0,13)+(synergy?13:0)-Math.floor(dist(geo.hub,point)/24)-(isolated?100:near>135?9:0)-count*38
+      proposals.push({plot,kind,reason:reason+(favoured?'，也符合村庄的'+wish.label+'意愿':'')+(synergy?'，也能和邻近设施互相照应':''),stage:0,score})
     }
   })
   return proposals.sort((a,b)=>b.score-a.score||a.plot-b.plot)
@@ -96,13 +117,17 @@ export function grantValley(v:Village){
   const state=v.valley,offers=valleyOffers(v)
   const picked=offers.find(o=>state.choice&&same(o,state.choice))??offers[0]
   const rand=new SeededRng(hashSeed(state.seed+'@'+state.days))
+  const reserved=!!state.choice
   state.choice=null
   let lot:ValleyLot
   if(picked){
     const {plot,kind,reason}=picked
     const current=state.lots.find(l=>l.plot===plot)
     lot=current??{plot,kind,reason,variant:rand.int(0,3),stage:0,worker:'',at:0,tier:0,turn:0}
-    if(!current)state.lots.push(lot)
+    if(!current){
+      if(!reserved||state.lots.length===valleyPlots.length-1)state.wish=0
+      state.lots.push(lot)
+    }
     lot.stage++
     state.timeline.push(plot)
   }else{
@@ -122,6 +147,7 @@ export function validValley(v:Village){
   const s=v.valley,num=(n:number)=>Number.isSafeInteger(n)&&n>=0
   if(!s||!num(s.days)||!num(s.festivals)||s.seed!==(v.seed>>>0)||!Array.isArray(s.lots)||s.lots.length>12||
     !Array.isArray(s.history)||s.history.length!==Math.min(s.days,12)||!s.history.every(t=>typeof t==='string'&&t.length<140))return false
+  if(s.wish!==undefined&&(!num(s.wish)||!wishes[s.wish]))return false
   if(!Array.isArray(s.timeline)||s.timeline.length!==Math.min(s.days,48)||
     s.timeline.some(plot=>!num(plot)||!valleyPlots[plot]))return false
   if(!s.lots.every(l=>s.timeline.filter(plot=>plot===l?.plot).length===l?.stage&&l&&num(l.plot)&&valleyPlots[l.plot]?.allowed.includes(l.kind)&&num(l.variant)&&l.variant<4&&

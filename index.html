@@ -7,6 +7,21 @@
   <meta name="description" content="A living pixel-art village simulation where your real-world goals and daily habits shape an evolving world.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./open/style.css">
+  <style>
+    #streak,#mapnote,#tip,#dispatch{font-size:13px}
+    #streak{color:#8b5428}
+    #worldmap{margin-top:8px}
+    #expedition>div{min-width:0}
+    #bases button{display:grid;gap:2px}
+    #bases button:disabled{background:#f3f3e9;cursor:default}
+    #bases span{font-size:12px;font-weight:400}
+    #freight{border-top:1px solid #d8dfce;padding-top:12px;margin-top:14px}
+    #freight table{margin-top:4px}
+    #freight td:last-child{font-size:12px}
+    #freight tr:last-child td{border:0}
+    @media(max-width:840px){#expedition{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:380px){#freight td,#freight th{font-size:11px}}
+  </style>
 </head>
 <body>
   <main>
@@ -15,19 +30,38 @@
       <div class="buttons"><span id="seed"></span><button id="reset">重来</button><button id="shuffle">换个村庄</button></div>
     </header>
     <section id="today">
-      <div><strong id="day"></strong> <span id="weather"></span><p id="progress"></p></div>
+      <div><strong id="day"></strong> <span id="weather"></span><p id="progress"></p><p id="streak"></p></div>
       <div class="buttons">
         <button id="complete" class="primary">完成主任务</button><button id="rest">休息</button>
         <button id="miss">失约</button><button id="week">连续完成 7 天</button>
       </div>
     </section>
     <p id="story" role="status">正在准备村庄…</p>
-    <section id="expedition"><canvas id="worldmap" width="512" height="416" aria-label="点击各地据点，指定下一个开拓目标"></canvas>
-    <div><h2>荒野开拓</h2><p id="cause"></p><div id="bases"></div><p id="tip">每累计 3 次达标，推进一处据点。点选可指定优先方向。</p></div></section>
+    <section id="expedition">
+      <div>
+        <div class="title"><h2 id="maptitle">全境</h2><button id="zoom">看主村</button></div>
+        <canvas id="worldmap" width="576" height="576" aria-describedby="mapnote"></canvas>
+        <p id="mapnote"></p>
+      </div>
+      <div>
+        <div class="title"><h2>开拓方向</h2><button id="unpin" hidden>恢复自主选择</button></div>
+        <p id="cause" role="status"></p>
+        <div id="bases" role="group" aria-label="开拓偏好"></div>
+        <p id="tip">每达标 3 次，村民会根据库存、工地进度和路程推进一处据点。可点选偏好，再点取消。紧缺的水粮有时会优先。</p>
+        <div id="freight">
+          <div class="title"><h2>沿途货运</h2><button id="wait" hidden>再观察 15 秒</button></div>
+          <table hidden>
+            <thead><tr><th>物资</th><th>候运</th><th>车上</th><th>已收</th><th>趟数</th><th>途中设施</th></tr></thead>
+            <tbody id="cargo"></tbody>
+          </table>
+          <p id="dispatch"></p>
+        </div>
+      </div>
+    </section>
     <div class="layout">
       <div>
         <section>
-          <div class="title"><h2>远谷地块</h2><span id="count"></span></div>
+          <div class="title"><h2>主村 · 共建地块</h2><span id="count"></span></div>
           <div id="lots" role="group" aria-label="选择地块"></div>
           <div class="title"><h3 id="plot"></h3><button id="auto">交给村民决定</button></div>
           <p id="detail"></p>
@@ -56,7 +90,7 @@
         </section>
       </div>
     </div>
-    <footer>每次选择结算一个模拟日。达标推进远谷与老村的工序，休息照常分配水粮，木桥通行后失约会触发短时入侵。所有结果都留在当前页面，刷新后回到起点。</footer>
+    <footer>完成、休息或失约会结算一个模拟日。只有主任务达标会推进营建。休息仍消耗水粮，木桥通行后失约可能引来短暂入侵。所有结果都留在当前页面，刷新后回到起点。</footer>
   </main>
   <script type="module" src="./open/play.ts"></script>
 </body>

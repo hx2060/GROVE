@@ -1,4 +1,5 @@
 import {newFrontier,validFrontier} from './frontier'
+import {newDistricts,validDistricts,stepDistricts} from './districts'
 import {newLife,validLife,arrived,condition,departures,provision} from './livelihood'
 import {newValley,validValley} from './valley'
 import {newWatch,validWatch,stepWatch} from './watch'
@@ -84,6 +85,7 @@ export class Village{
   life=newLife()
   watch=newWatch()
   frontier=newFrontier()
+  districts=newDistricts()
   valley:ReturnType<typeof newValley>
   work:'idle'|'requested'|'working'='idle'
   get level(){return this.built.length}
@@ -315,6 +317,9 @@ export class Village{
       state.built.length!==level||!state.built.every((d,i)=>d&&typeof d.reason==='string'&&eligible(state.built.slice(0,i),d.plot,d.design)))
       throw Error('Invalid village layout')
     Object.assign(sim,state)
+    if(sim.frontier&&!Object.hasOwn(sim.frontier,'streak')){
+      Object.assign(sim.frontier,{streak:0,best:0,lastSuccess:-1})
+    }
     if(typeof sim.reflag!=='boolean'||sim.reflag&&sim.site?.stage!==1)throw Error('Invalid survey')
     if(!validTrends(sim.trends))throw Error('Invalid trends')
     sim.placeSpecialists()
@@ -342,7 +347,7 @@ export class Village{
       sim.life=newLife()
       for(const w of sim.team)arrived(sim,w)
     }
-    if(!validValley(sim)||!validFrontier(sim)||!validLife(sim,sim.residents)||!validWatch(sim))throw Error('Invalid village household')
+    if(!validValley(sim)||!validFrontier(sim)||!validLife(sim,sim.residents)||!validWatch(sim)||!validDistricts(sim))throw Error('Invalid village household')
     if(!data.order.includes(4)||data.order.some(i=>i!==4&&!sim.has(posts[i]!))||
        !validShipping(sim)||!validCooperation(sim)||!validRenewal(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
        ![sim.alarms,sim.wood,sim.hay,sim.permitsUsed,...sim.readyAt,...Object.keys(newPantry()).map(k=>sim.pantry[k as keyof typeof sim.pantry])]
@@ -517,6 +522,7 @@ export class Village{
 
   step(){
     this.clock++
+    stepDistricts(this)
     stepWatch(this)
     if(this.effects.length)this.effects=this.effects.filter(f=>this.clock-f.at<7)
     const e=this.incident
