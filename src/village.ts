@@ -4,9 +4,11 @@ import {delay,duties,interrupt,raid,respond,validateIncident,type Incident,type 
 import {bit,maskOf,firstTown,fieldPlots,designs,plots,phases,eligible,proposed,east,type Design,type Plot,type Site,type Deed} from './growth'
 import {type Point} from './world'
 import {proposals} from './planner'
-import {construction,twoStops,type Construction} from './worksite'
+import {construction,twoStops,siteMotion,type Construction} from './worksite'
+import {newTrends,updateTrends,receiveFodder,fieldCrop,validTrends} from './economy'
+import {newCooperation,validCooperation,needs,remember,type WorkNeed} from './cooperation'
 import {openings,finishWorkshop,newPantry,type WorkshopJob} from './jobs'
-import {chooseApplicant,disposition,adjust,traitNotes,type Trait} from './traits'
+import {chooseApplicant,disposition,adjust,learn,traitNotes,type Trait,type Practice} from './traits'
 export {rowStops,groves,pools} from './jobs'
 import {timber} from './sites'
 import {node,xy,distance,plan,open,staging,type Traveller} from './navigation'
@@ -19,13 +21,13 @@ for(let x=112;x<=152;x+=8)for(let y=192;y<=224;y+=8)stall.blocks.add(node(x,y))
 export type Kind=Construction|WorkshopJob|ResponseTask|'cut'|'pack'|'board'|'mill'|'hay'|'feed'|'shear'|'water'|'sow'|'harvest'|'fill'|'store'|'load'|'deliver'|'fish'|'land'|'prune'|'stack'|'rest'
 export type Job={
   kind:Kind, id:number, key:string, target:number, left:boolean, title:string,
-  duration:number, priority:number, assist?:boolean, bonus?:string
+  duration:number, priority:number, assist?:boolean, bonus?:string, reason?:string
 }
 export type Role='园丁'|'匠人'|'牧人'|'农人'|'搬运工'|'渔夫'|'护林员'
 export type Worker=Traveller & {
   traits:Trait[],helped:number,fed:number,restedAt?:number,order?:number,batch?:number,westbound?:boolean,
   name:string,role:Role,hair:HumanHairStyle,job:Job|null,water:number,
-  cargo:string,freight?:Freight,left:boolean,elapsed:number,finished:number,stalled:number
+  cargo:string,freight?:Freight,left:boolean,elapsed:number,finished:number,stalled:number,practice?:Practice
 }
 function worker(name:string,role:Role,hair:HumanHairStyle,x:number,y:number):Worker{
   return {name,role,hair,traits:[],helped:0,fed:0,pos:node(x,y),path:[],job:null,water:2,cargo:'',left:false,elapsed:0,finished:0,stalled:0}
@@ -41,6 +43,7 @@ export function action(w:Worker,mix:number,village?:Village):HumanAction{
   if(urgent==='board'&&!w.path.length)return 'doing'
   if((w.cargo||w.freight)&&!responding&&(w.path.length||urgent!=='forge'&&urgent!=='bake'&&urgent!=='mill'))return 'carry'
   if(w.path.length)return w.path[0]===w.pos?'idle':responding?'run':'walk'
+  if(w.job?.key==='construction'&&village?.site&&!['supply','unload'].includes(w.job.kind))return siteMotion(village.site)
   const sec=(w.elapsed+mix)*tick
   switch(w.job?.kind){
     case 'defend':return 'attack'
@@ -68,6 +71,9 @@ export class Village{
   schema=2
   built:Deed[]=[]
   site:Site|null=null
+  // Revisions keep the paid boundary step. Re-marking is a physical errand,
+  // with no claim on another day, timber, tools or work experience.
+  reflag=false
   permitsUsed=0
   work:'idle'|'requested'|'working'='idle'
   get level(){return this.built.length}
@@ -77,7 +83,7 @@ export class Village{
   get connected(){return this.has('crossing')}
   get trading(){return this.has('market')&&this.has('meadow')}
   get capacity(){return this.owns('granary')?40:24}
-  get crops(){return ['小麦',this.owns('carrot')?'胡萝卜':'甘蓝','南瓜']}
+  get crops(){return ['小麦',fieldCrop(this),'南瓜']}
   residentAt(p:Plot){return this.residents[posts.indexOf(p)]}
   get lastBuilt(){return this.built.at(-1)}
   get market(){
@@ -98,6 +104,7 @@ export class Village{
     const d=this.editable&&this.suggestions().find(p=>p.plot===plot&&p.design===design)
     if(!d||this.site?.plot===plot&&this.site.design===design)return false
     this.site={...proposed(d),stage:1}
+    this.reflag=true
     this.record('改划用地 · '+designs[design].name)
     return true
   }
@@ -119,7 +126,9 @@ export class Village{
   private completeStep(w:Worker){
     const s=this.site!
     s.lastWorker=w.name
-    if(s.stage===1&&!['pier','market','crossing'].includes(s.plot))this.wood++
+    // Recover cleared timber once. Preparing the field or well at the
+    // second stop does not create another stand of trees.
+    if(s.stage===1&&!s.part&&!['pier','market','crossing'].includes(s.plot))this.wood++
     if(twoStops(s)&&!s.part){s.part=1;return}
     s.stage++;s.part=0;s.delivered=false
     this.work='idle'
@@ -188,6 +197,8 @@ export class Village{
   localUse=0
   hay=0
   pantry=newPantry()
+  trends=newTrends()
+  coop=newCooperation()
   readyAt=[0,0,0]
   marketFish=0
   ship=newShipping()
@@ -292,11 +303,14 @@ export class Village{
       state.built.length!==level||!state.built.every((d,i)=>d&&typeof d.reason==='string'&&eligible(state.built.slice(0,i),d.plot,d.design)))
       throw Error('Invalid village layout')
     Object.assign(sim,state)
+    if(typeof sim.reflag!=='boolean'||sim.reflag&&sim.site?.stage!==1)throw Error('Invalid survey')
+    if(!validTrends(sim.trends))throw Error('Invalid trends')
     sim.placeSpecialists()
     const s=sim.site
     if(s&&(!eligible(sim.built,s.plot,s.design)||typeof s.reason!=='string'||typeof s.lastWorker!=='string'||
       !Number.isInteger(s.stage)||s.stage<0||s.stage>=phases.length||typeof s.delivered!=='boolean'||
       (s.part!==0&&!(s.part===1&&twoStops(s)))||s.delivered&&s.stage!==2&&s.stage!==3||
+      s.part>0&&(s.stage===2||s.stage===3)&&!s.delivered||
       sim.work==='idle'&&(s.stage===0||s.delivered||s.part)))throw Error('Invalid construction site')
     if(!['idle','requested','working'].includes(sim.work)||sim.work!=='idle'&&!s||
       sim.work==='requested'&&s?.plot!=='market'||
@@ -313,14 +327,14 @@ export class Village{
     sim.residents.splice(0,data.residents.length,...data.residents)
     sim.team=data.order.map(i=>sim.residents[i])
     if(!data.order.includes(4)||data.order.some(i=>i!==4&&!sim.has(posts[i]!))||
-       !validShipping(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
+       !validShipping(sim)||!validCooperation(sim)||!Array.isArray(sim.effects)||!Array.isArray(sim.readyAt)||sim.readyAt.length!==3||
        ![sim.alarms,sim.wood,sim.hay,sim.permitsUsed,...sim.readyAt,...Object.keys(newPantry()).map(k=>sim.pantry[k as keyof typeof sim.pantry])]
         .every(n=>Number.isSafeInteger(n)&&n>=0))
       throw Error('Invalid village ledger')
     return sim
   }
 
-  options(w:Worker){
+  options(w:Worker,board?:readonly WorkNeed[]){
     if(this.incident)return duties(this.incident,w,this)
     if(this.trading){
       const order=freightJob(this,w)
@@ -328,10 +342,10 @@ export class Village{
     }
     // Once the flock has eaten, finish collecting the wool before handing
     // over the watch. A night shift must not repeatedly feed without shearing.
-    const pause=w.role==='牧人'&&this.fedUntil>0?undefined:this.leisure(w)
+    const pause=this.reflag||w.role==='牧人'&&this.fedUntil>0?undefined:this.leisure(w)
     if(pause)return [pause]
     const site=construction(this,w)
-    const jobs=openings(this,w)
+    const jobs=openings(this,w,board)
     if(site)jobs.unshift(site)
     return jobs
   }
@@ -339,7 +353,11 @@ export class Village{
     if(this.team.length<this.residents.length)this.invite()
     if(this.work==='requested'&&this.team.every(w=>![w.pos,...w.path].some(n=>stall.blocks.has(n))))this.work='working'
     const taken=new Set(this.team.map(w=>w.job?.key))
-    const candidates=this.team.filter(w=>!w.job).map(w=>({w,options:this.options(w)}))
+    const free=this.team.filter(w=>!w.job)
+    // Everybody bids against the same snapshot. A job and its materials can
+    // only be reserved once, after the proposed route is known to be free.
+    const board=free.length&&!this.incident?needs(this):[]
+    const candidates=free.map(w=>({w,options:this.options(w,board)}))
     // Compare bids before reserving a route. A distant crew member is not
     // automatically assigned just because their name came first.
     candidates.sort((a,b)=>(b.options[0]?.priority??-200)-(a.options[0]?.priority??-200))
@@ -360,7 +378,7 @@ export class Village{
         const path=plan(w,j.target,this.team,this.market==='idle'||clearingStall?undefined:stall.blocks,roads)
         if(!path)continue
         taken.add(j.key)
-        adjust(this,w,j)
+        if(j.key!=='reflag')adjust(this,w,j)
         w.job=j;w.path=path;w.elapsed=0;w.stalled=0
         break
       }
@@ -380,6 +398,15 @@ export class Village{
       w.job=null;w.elapsed=0
       return
     }
+    if(j.key==='reflag'){
+      // A later revision may have superseded the old destination while walking.
+      if(this.reflag&&this.site&&plots[j.id]===this.site.plot){
+        this.reflag=false
+        this.record(w.name+' · 重新标好'+designs[this.site.design].name+'的用地')
+      }
+      w.job=null;w.elapsed=0
+      return
+    }
     const r=this.rows[j.id]
     switch(j.kind){
       case 'pack':w.freight=cargoTypes[j.id];break
@@ -396,6 +423,7 @@ export class Village{
       case 'water':w.water--;r.wet=true;r.age=0;r.waiting=0;break
       case 'fill':w.water=2;break
       case 'harvest':
+        if(j.id>=4&&j.id<8&&!this.trends.nextCrop)this.trends.harvests++
         w.cargo=this.crops[Math.floor(j.id/4)];r.stage=0;r.waiting=0;this.harvested++;break
       case 'store':
         // Keep room for hand deliveries while no carrier lives here.
@@ -405,7 +433,7 @@ export class Village{
         if(this.stock.length){w.cargo=this.stock.shift()!;w.westbound=true}
         break
       case 'deliver':
-        this.hay=Math.min(18,this.hay+(w.cargo==='胡萝卜'?4:2))
+        receiveFodder(this,w.cargo)
         w.cargo='';delete w.westbound;this.delivered++;break
       case 'fish':this.fishReady[j.id]=this.clock+90;w.cargo='鲜鱼';break
       case 'land':this.caught++;this.marketFish+=j.id;w.cargo='';break
@@ -415,8 +443,9 @@ export class Village{
       case 'unload':this.site!.delivered=true;w.cargo='';break
       case 'stake':case 'clear':case 'foundation':case 'build':case 'finish':
         this.completeStep(w);break
-      case 'pick':case 'honey':case 'bake':case 'forge':case 'collect':case 'pantry':
-        finishWorkshop(this,w,j);break
+      case 'pick':case 'honey':case 'bake':case 'forge':case 'collect':case 'dropFlour':case 'pantry':
+        if(!finishWorkshop(this,w,j)){w.job=null;w.elapsed=0;return}
+        break
       case 'rest':
         if(j.key.startsWith('life'))w.restedAt=this.clock
         if(j.key.startsWith('life')&&this.pantry.rations&&w.fed===0){
@@ -428,7 +457,11 @@ export class Village{
     }
     if(j.kind!=='rest'){
       w.finished++
-      if(j.assist)w.helped++
+      learn(w,j.kind)
+      if(j.assist){
+        w.helped++
+        if(j.kind!=='bake'&&j.kind!=='collect'&&j.kind!=='dropFlour')remember(this,w.name+'帮忙'+j.title)
+      }
       this.record(w.name+' · '+(j.assist?'帮忙':'')+j.title)
     }
     w.job=null;w.elapsed=0
@@ -442,7 +475,7 @@ export class Village{
         r.wet=true;r.age=0;r.waiting=0
       }
       if(!r.wet){r.waiting++;continue}
-      if(++r.age>=((this.climate?.season==='冬'?32:22)-(i>=4&&i<8&&this.owns('garden')?5:0))){
+      if(++r.age>=((this.climate?.season==='冬'?32:22)-(i>=4&&i<8&&this.crops[1]==='甘蓝'?5:0))){
         r.age=0
         if(++r.stage>=5)r.wet=false
       }
@@ -464,6 +497,7 @@ export class Village{
         return
       }
     }else{
+      updateTrends(this)
       this.advanceCrops()
       if(this.trading)advanceShipping(this)
     }

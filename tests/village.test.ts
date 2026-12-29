@@ -65,7 +65,7 @@ it('runs an hour without overlapping footsteps, double claims or lost goods',()=
     }
     v.step()
     wait=Math.max(wait,...v.team.map(w=>w.stalled))
-    const carrying=v.team.filter(w=>[...v.crops,'面粉'].includes(w.cargo)).length
+    const carrying=v.team.filter(w=>['小麦','甘蓝','胡萝卜','南瓜','面粉'].includes(w.cargo)).length
     if(1+v.harvested!==v.localUse+v.delivered+v.stock.length+carrying)throw Error('inventory mismatch')
   }
   expect(min).toBeGreaterThan(10)

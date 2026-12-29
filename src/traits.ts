@@ -46,16 +46,42 @@ export function chooseApplicant(post:Worker,people:Worker[],seed:number){
 const interests:Partial<Record<Trait,Kind[]>>={
   绿手指:['sow','harvest','water','fill','pick','honey'],
   巧手:['stake','foundation','build','finish','mill','forge','bake'],
-  健步:['load','deliver','supply','unload','pantry','collect','pack','board','store','stack'],
+  健步:['load','deliver','supply','unload','pantry','collect','dropFlour','pack','board','store','stack'],
   爱林人:['prune','clear','pick','cut'],
-  好客:['pack','pantry','collect','load','deliver','feed'],
+  好客:['pack','pantry','collect','dropFlour','load','deliver','feed'],
   从容:['mill','fish','shear','honey']
 }
 export function interested(w:Worker,kind:Kind){
   return w.traits.find(t=>interests[t]?.includes(kind))
 }
+// Practice belongs to the person and to the work actually done, not the
+// registered trade. No practice for travelling, rescues or aborted orders.
+const skills=['田务','运送','工艺','采集'] as const
+type Skill=typeof skills[number]
+export type Practice=Partial<Record<Skill,number>>
+const skillOf:Partial<Record<Kind,Skill>>={
+  sow:'田务',water:'田务',fill:'田务',harvest:'田务',hay:'田务',feed:'田务',shear:'田务',
+  deliver:'运送',load:'运送',stack:'运送',supply:'运送',unload:'运送',store:'运送',land:'运送',
+  collect:'运送',dropFlour:'运送',pack:'运送',board:'运送',pantry:'运送',
+  mill:'工艺',bake:'工艺',forge:'工艺',stake:'工艺',build:'工艺',foundation:'工艺',finish:'工艺',
+  prune:'采集',pick:'采集',honey:'采集',clear:'采集',fish:'采集',cut:'采集'
+}
+export function validPractice(p?:Practice){
+  return p===undefined||!!p&&typeof p==='object'&&!Array.isArray(p)&&
+    Object.entries(p).every(([k,n])=>skills.includes(k as Skill)&&Number.isSafeInteger(n)&&n>=0&&n<=100)
+}
+export function learn(w:Worker,kind:Kind){
+  const skill=skillOf[kind]
+  if(!skill)return
+  const p=w.practice??={}
+  p[skill]=Math.min(100,(p[skill]??0)+1)
+}
+function experience(w:Worker,kind:Kind){
+  const skill=skillOf[kind]
+  return skill?Math.floor((w.practice?.[skill]??0)/10):0
+}
 export function fit(w:Worker,kind:Kind,assist=false){
-  return (interested(w,kind)?14:0)+(assist&&w.traits.includes('热心肠')?24:0)
+  return (interested(w,kind)?14:0)+(assist&&w.traits.includes('热心肠')?24:0)+experience(w,kind)
 }
 export const usesTool=(kind:Kind)=>['prune','clear','sow','harvest','build','foundation','finish','shear'].includes(kind)
 export function adjust(v:Village,w:Worker,job:Job){
@@ -66,8 +92,10 @@ export function adjust(v:Village,w:Worker,job:Job){
   const active=a&&(a.hour>=5&&a.hour<10&&w.traits.includes('晨起人')?'晨起人':
     (a.hour>=20||a.hour<6)&&w.traits.includes('守夜人')?'守夜人':
     a.weather==='雨'&&w.traits.includes('喜雨')?'喜雨':undefined)
-  let speed=1+(keen?0.24:0)+(helper?0.18:0)+(active?0.14:0)
+  const skill=experience(w,job.kind)
+  let speed=1+(keen?0.24:0)+(helper?0.18:0)+(active?0.14:0)+skill*.015
   const boosts:string[]=[]
+  if(skill>=3)boosts.push(skillOf[job.kind]+'熟手')
   if(keen||helper||active)boosts.push(keen??(helper?'热心肠':active!))
   if(v.owns('lodge')&&(job.kind==='prune'||job.kind==='stack'))speed+=.16
   if(usesTool(job.kind)&&v.pantry.tools>0){

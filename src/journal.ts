@@ -11,6 +11,12 @@ export function nextGift(days:number):readonly [number,string]{
 export function beginEarned(v:Village,r:Rewards){
   return r.days>v.permitsUsed&&v.requestBuild()
 }
+// Only automatic redemption of an existing backlog waits. A new daily
+// completion is an explicit action and can still start work immediately.
+export function resumeEarned(v:Village,r:Rewards){
+  if(v.editable&&(v.reflag||v.clock-v.openedAt<48))return false
+  return beginEarned(v,r)
+}
 export type Result='完成'|'休息'|'失约'
 interface Day{
   day:number

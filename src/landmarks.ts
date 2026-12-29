@@ -55,6 +55,7 @@ export const landmarks:Landmark[]=[
       const w=v.team.find(w=>w.order===index||w.job?.key==='shop'+index)
       if(w)return w.name+' · '+(w.job?.title??'准备交货')
       const d=v.built.find(d=>d.plot===plot)?.design
+      if(d==='bakery'&&v.coop.rack)return v.coop.rack+'送到的面粉正在炉前等候'
       if(d==='bakery')return '已烤 '+v.pantry.baked+' 份 · 磨坊留粉 '+v.pantry.flour
       if(d==='forge')return '修整 '+v.pantry.repaired+' 批 · 工具余 '+v.pantry.tools+' 次'
       return (d==='apiary'?'蜂蜜 '+v.pantry.honey:'苹果 '+v.pantry.apples)+(v.readyAt[index]>v.clock?' · 等待采收':' · 可以采收')
@@ -93,7 +94,8 @@ export function label(v:Village,l:Landmark){
   let name=l.name
   if(l.plot&&east.includes(l.plot))name=designs[v.built.find(b=>b.plot===l.plot)!.design].name
   if(v.owns('granary')&&name==='林间木屋')name=designs.granary.name
-  if(v.owns('carrot'))name=name.replace('菜园农舍','萝卜农舍').replace('甘蓝','胡萝卜')
+  if(v.owns('carrot'))name=name.replace('菜园农舍','萝卜农舍')
+  if(l.plot==='terrace')name=name.replace('甘蓝',v.crops[1])
   return name+'　'+detail+'　×'
 }
 export function highlight(c:Pen,l:Landmark,t:number){

@@ -38,8 +38,8 @@ export const designs={
   lodge:{name:'林间木屋',result:'松果安了家，屋旁晾木，修枝和归堆更快。'},
   granary:{name:'红顶粮庄',result:'屋下的货栈可以存 40 箱农货，过桥后再送往西仓。'},
   wheat:{name:'水井与麦田',result:'农人到井边汲水种麦，收成入库，麦秆可送到牧场。'},
-  garden:{name:'菜园农舍',result:'新住户带来鸡群，甘蓝长得快，两位农人一起照料田地。'},
-  carrot:{name:'萝卜农舍',result:'新住户搬进紫顶农舍，胡萝卜送到西岸时能多备一份草料。'},
+  garden:{name:'菜园农舍',result:'新住户带来鸡群，先种快熟甘蓝。牧场缺草时，农人会换种胡萝卜。'},
+  carrot:{name:'萝卜农舍',result:'紫顶农舍先种胡萝卜，每箱能留三份草料。草料充足时改种甘蓝。'},
   bridge:{name:'木桥与西仓',result:'搬运工把东岸的农货和草料运过桥，西岸可以动工了。'},
   pen:{name:'河畔羊圈',result:'牧人取用西仓的草料，喂羊、剪毛，缺料时去割草。'},
   mill:{name:'风车磨坊',result:'农人把小麦送来磨粉，留一份给面包坊。南瓜地也开垦了。'},
@@ -47,7 +47,7 @@ export const designs={
   stall:{name:'河畔鱼摊',result:'渔夫把鲜鱼送到集市，备齐农货、羊毛和鱼就能装船。'},
   orchard:{name:'苹果园',result:'园丁采摘苹果送到书屋。附近有蜂场时，果树更快挂果。'},
   apiary:{name:'花田蜂场',result:'蜜蜂为果园授粉，园丁收蜜，蜂蜜可以给面包添香。'},
-  bakery:{name:'麦香面包坊',result:'匠人从磨坊领粉烤面包，有苹果或蜂蜜时能多烤一炉。'},
+  bakery:{name:'麦香面包坊',result:'村民接力送粉烤面包，苹果和蜂蜜能各添一份面包。'},
   forge:{name:'林间铁匠铺',result:'匠人取木生火，修好工具送到书屋，村民用它加快劳作。'}
 } as const
 export type Design=keyof typeof designs
@@ -88,7 +88,7 @@ export type Site=Deed & {
 export function proposed(d:Deed):Site{
   return {plot:d.plot,design:d.design,reason:d.reason,stage:0,part:0,delivered:false,lastWorker:''}
 }
-export const checkpointKey='forest-widget-v3-growth-1'
+export const checkpointKey='forest-widget-v5-growth-1'
 export type Checkpoint={level:number,pending:boolean}
 export function readCheckpoint(raw:string|null):Checkpoint{
   try{

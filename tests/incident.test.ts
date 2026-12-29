@@ -153,7 +153,7 @@ it('finishes rescues, keeps the bridge clear and resumes work across levels and 
           if(Math.hypot(x-feet[j][0],y-feet[j][1])<10)throw Error('blocked crossing')
         }
       }
-      const carrying=v.team.filter(w=>[...v.crops,'面粉'].includes(w.cargo)).length
+      const carrying=v.team.filter(w=>['小麦','甘蓝','胡萝卜','南瓜','面粉'].includes(w.cargo)).length
       if(1+v.harvested!==v.localUse+v.delivered+v.stock.length+carrying)throw Error('missing stock')
       v.step()
     }
