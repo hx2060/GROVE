@@ -4,7 +4,7 @@ import {deposit,supplies} from './inventory'
 import type {Village} from './village'
 import type {Result} from './journal'
 
-// A unit of ore arriving at the village repairs one tool use. All counted
+// Only legacy ledgers exchange ore for tools on arrival. All counted
 // output remains either at the depot, in transit, or accepted by the village.
 const resource=['fruit','water','fish'] as const
 const names=['鲜果','饮水','鲜鱼','矿石']
@@ -102,8 +102,11 @@ function load(v:Village,i:number){
 }
 function unload(v:Village,i:number){
   const d=v.districts[i]
-  const n=i===3?Math.max(0,Math.min(d.cargo,36-v.pantry.tools)):deposit(v,resource[i],d.cargo)
-  if(i===3)v.pantry.tools+=n
+  const n=i===3?Math.max(0,Math.min(d.cargo,v.civic.active?96-v.civic.ore:36-v.pantry.tools)):deposit(v,resource[i],d.cargo)
+  if(i===3){
+    if(v.civic.active)v.civic.ore+=n
+    else v.pantry.tools+=n
+  }
   d.cargo-=n;d.delivered+=n
   if(d.cargo){
     // Never dispose of goods or start a second run without the same cart.
@@ -138,7 +141,7 @@ export function stepDistricts(v:Village){
     s.next=Math.min(s.next,z.next)
   }
 }
-function observeTraffic(v:Village){
+export function observeTraffic(v:Village){
   for(const d of v.districts){
     // A v8 import keeps its completed settlements, without inferring how
     // recently old consignments were delivered or handing out free upgrades.
@@ -171,12 +174,13 @@ function proposal(v:Village,i:number){
   const driver=scarce?(i===3?'工具短缺':i===1?'饮水紧张':'口粮紧张'):queued?'货物积压':'往来频繁'
   return {score:intensity+Math.min(4,(d.trips-t.atBuild)/3)-n,driver,days}
 }
-function growStop(v:Village){
+export function growStop(v:Village,staffed?:boolean[]){
   const lines=v.districts
   const last=Math.max(...lines.map(d=>d.lastBuild))
   if(v.frontier.grants-last<3)return
   let best:{i:number,score:number,driver:string,days:number}|undefined
   for(let i=0;i<lines.length;i++){
+    if(staffed&&!staffed[i])continue
     const bid=proposal(v,i)
     if(bid&&(!best||bid.score>best.score))best={i,...bid}
   }
@@ -190,12 +194,11 @@ function growStop(v:Village){
 }
 // Exactly one call per genuinely settled day. A rest or missed commitment
 // can send supplies, but only paid goal days make permanent changes.
-export function settleDistricts(v:Village,result:Result){
-  observeTraffic(v)
-  if(result==='完成')growStop(v)
+export function settleDistricts(v:Village,result:Result,staffed?:boolean[]){
+  if(!staffed){observeTraffic(v);if(result==='完成')growStop(v)}
   const s=scheduler(v)
   for(const [i,d] of v.districts.entries()){
-    if(stage(v,i)!==4||i===3&&v.life.day%3)continue
+    if(staffed&&!staffed[i]||stage(v,i)!==4||i===3&&v.life.day%3)continue
     const batch=batches[i]
     const n=Math.min(batch,pileLimit(i,d.hamlet)-d.pile)
     d.produced+=n;d.pile+=n
@@ -226,7 +229,7 @@ export function validDistricts(v:Village){
     const daily=batches[i]
     // The fourth permit commissioned the post. Even an existing backlog
     // needs a later goal completion to grow, then three more per upgrade.
-    const commissioned=3*(v.frontier.order.lastIndexOf(i)+1)
+    const commissioned=(v.civic?.active?2:3)*(v.frontier.order.lastIndexOf(i)+1)
     const traffic=d.traffic
     if(traffic!==undefined&&(!traffic||![traffic.receipts,traffic.observed,traffic.atBuild].every(num)||
         traffic.receipts>63||traffic.observed>d.trips||traffic.atBuild>traffic.observed||

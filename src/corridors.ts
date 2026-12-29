@@ -1,4 +1,5 @@
-import {type Region,type XY,dist} from './frontier'
+import type {Region} from './frontier'
+import {type XY,dist} from './geometry10'
 
 type Point=XY & {angle:number}
 type Span={left:number,right:number}

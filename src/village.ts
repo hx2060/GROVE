@@ -1,3 +1,4 @@
+import {newCivic} from './civic'
 import {newFrontier,validFrontier} from './frontier'
 import {newExpansion,validExpansion} from './expansion'
 import {newDistricts,validDistricts,stepDistricts} from './districts'
@@ -76,6 +77,7 @@ export function task(w:Worker,village?:Village){
 const posts:(Plot|null)[]=['brook','terrace','crossing','pier',null,'meadow',...east]
 export class Village{
   schema=2
+  civic=newCivic()
   built:Deed[]=[]
   site:Site|null=null
   // Revisions keep the paid boundary step. Re-marking is a physical errand,
@@ -186,7 +188,7 @@ export class Village{
     return {kind:'rest',key:'life'+index,title,target,id:index,left:index===1||index===3||index===2||index===0,
       duration:Math.min(120-this.clock%120,dark?120:wet?52:32),priority:0}
   }
-  private residents=[
+  residents=[
     worker('小满','农人','longhair',376,216),
     worker('阿禾','农人','curlyhair',504,248),
     worker('石头','搬运工','spikeyhair',264,144),

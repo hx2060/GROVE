@@ -26,30 +26,32 @@
 <body>
   <main>
     <header>
-      <div class="brand"><h1>GROVE <span>栖木 · 溪桥农庄</span><small>开源沙盘</small></h1><p lang="en">Grow a village. Grow yourself.</p></div>
+      <div class="brand"><h1>GROVE <span>栖木 · 溪桥农庄</span><small>v10 开源沙盘</small></h1><p lang="en">Grow a village. Grow yourself.</p></div>
       <div class="buttons"><span id="seed"></span><button id="reset">重来</button><button id="shuffle">换个村庄</button></div>
     </header>
     <section id="today">
-      <div><strong id="day"></strong> <span id="weather"></span><p id="progress"></p><p id="streak"></p></div>
+      <div><strong id="day"></strong> <span id="weather"></span><p id="progress"></p><p id="streak"></p><p id="rewards"></p></div>
       <div class="buttons">
-        <button id="complete" class="primary">完成主任务</button><button id="rest">休息</button>
-        <button id="miss">失约</button><button id="week">连续完成 7 天</button>
+        <button id="keep">保持 +1</button><button id="complete" class="primary">达标 +2</button>
+        <button id="excellent">优秀 +3</button><button id="rest">休息</button>
+        <button id="miss">失约</button><button id="week">连续达标 7 天</button>
       </div>
+      <p class="rules">每两次保持、每次达标或优秀可获一次河谷施工机会。每累计三次优秀可额外协建一次。工时和材料不足时，施工机会会保留。</p>
     </section>
     <p id="story" role="status">正在准备村庄…</p>
     <section id="expedition">
       <div>
         <div class="title"><h2 id="maptitle">全境</h2><button id="zoom">看主村</button></div>
         <canvas id="worldmap" width="576" height="576" aria-describedby="mapnote"></canvas>
-        <p id="mapnote"></p>
+        <p id="tracing" role="status"></p><p id="mapnote"></p>
       </div>
       <div>
         <div class="title"><h2>开拓方向</h2><button id="unpin" hidden>恢复自主选择</button></div>
         <p id="cause" role="status"></p>
         <div id="bases" role="group" aria-label="开拓偏好"></div>
-        <p id="tip">每达标 3 次，村民会根据库存、工地进度和路程推进一处据点。可点选偏好，再点取消。紧缺的水粮有时会优先。</p>
+        <p id="tip">每攒 6 枚松果可推进一处外区据点。点选偏好，再点取消。通路、库存和工地进度都会影响选址。</p>
         <div id="freight">
-          <div class="title"><h2>沿途货运</h2><button id="wait" hidden>再观察 15 秒</button></div>
+          <div class="title"><h2>沿途货运</h2><span>随日结推进</span></div>
           <table hidden>
             <thead><tr><th>物资</th><th>候运</th><th>车上</th><th>已收</th><th>趟数</th><th>途中设施</th></tr></thead>
             <tbody id="cargo"></tbody>
@@ -68,12 +70,19 @@
           <div class="buttons" id="offers"></div>
           <p id="next"></p>
         </section>
+        <section>
+          <div class="title"><h2>当班工单</h2><span id="hours"></span></div>
+          <p id="backlog"></p>
+          <details><summary>查看工单，点选后在地图上追踪</summary>
+            <div id="orders" role="group" aria-label="按村民查看本日工单"></div>
+          </details>
+        </section>
         <section><h2>村庄手记</h2><p id="home"></p><ol id="log"></ol></section>
       </div>
       <div>
         <section>
           <div class="title"><h2>民生仓</h2><span id="days"></span></div>
-          <div id="bars"></div>
+          <div id="bars"></div><p id="wages"></p><p id="pantry"></p>
           <details><summary>收支明细</summary><table>
             <thead><tr><th>物品</th><th>入库</th><th>出库</th><th>剩余</th></tr></thead>
             <tbody id="ledger"></tbody>
@@ -81,7 +90,7 @@
         </section>
         <section>
           <div class="title"><h2>村民近况</h2><span id="roster"></span></div>
-          <table><thead><tr><th>村民</th><th>饿</th><th>渴</th><th>健康</th><th>不满</th></tr></thead><tbody id="people"></tbody></table>
+          <table><thead><tr><th>村民</th><th>工时</th><th>饿</th><th>渴</th><th>健康</th><th>不满</th></tr></thead><tbody id="people"></tbody></table>
           <p id="care"></p>
         </section>
         <section>
@@ -90,8 +99,9 @@
         </section>
       </div>
     </div>
-    <footer>完成、休息或失约会结算一个模拟日。只有主任务达标会推进营建。休息仍消耗水粮，木桥通行后失约可能引来短暂入侵。所有结果都留在当前页面，刷新后回到起点。</footer>
+    <footer>每次选择会结算一个模拟日。保持、达标、优秀都能推动营建。休息照常消耗食水，失约可能引发短时火情或失窃。沙盘仅在当前页面运行，刷新后回到起点。</footer>
   </main>
   <script type="module" src="./open/play.ts"></script>
 </body>
 </html>
+

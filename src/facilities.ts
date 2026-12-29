@@ -5,8 +5,8 @@ export const valleyNames:Record<ValleyKind,string>={
   garden:'四季菜圃',market:'溪岸集市',lodge:'松间客舍',mill:'河谷磨坊'
 }
 export const valleyEffects:Record<ValleyKind,string>={
-  granary:'扩大粮食储备，给丰收留出余地',cistern:'扩充水仓，结算时补充清水',
-  clinic:'养伤疗病，缓和不满',guard:'让村民受训值守，抵御劫掠',
-  garden:'结算时向村里供应果蔬',market:'用富余物资换回短缺的口粮或饮水',
-  lodge:'村民休养时恢复更多健康',mill:'加工谷物，增加每批口粮'
+  granary:'首仓增加 24 份容量，续建每座增加 12 份，可就近交粮',cistern:'首池增加 24 份水仓，续建每座增加 12 份，提水需派人',
+  clinic:'每班最多诊疗 3 人，恢复健康并缓和不满',guard:'村民轮班巡防，协助抵御劫掠',
+  garden:'灌溉收获 4 份果蔬，冬季减 1 份，另派搬运可多收 1 份',market:'每班用 2 份余粮换水或工具，也可用 2 份水换粮',
+  lodge:'增加 2 张床位，轮班照看可帮助吃饱喝足的村民恢复健康',mill:'匠人每班领 1 份谷物磨成 1 袋面粉，可送往面包坊'
 }

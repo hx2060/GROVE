@@ -1,4 +1,6 @@
 import {condition,valleyCount,withdraw} from './livelihood'
+import {walkLength} from './paths10'
+import {postStart} from './frontier'
 import {distance,node} from './navigation'
 import type {Village,Worker} from './village'
 import type {Journal,Result} from './journal'
@@ -35,6 +37,12 @@ function aptitude(v:Village,w:Worker){
   const h=condition(v,w)
   // The river occupations work near the endangered bank. Prefer them to
   // a distant specialist who would spend the whole raid crossing the map.
+  if(v.civic?.active){
+    const b=v.civic.labor,post=b.posts[w.name],at=post===undefined?b.homes[w.name]??-1:postStart+post
+    const route=walkLength(v,at,-1)
+    return h.health-h.discontent*.5+(w.traits.includes('守夜人')?24:0)+
+      (w.role==='护林员'?25:0)+(w.traits.includes('健步')?12:0)-Math.min(200,route/6)
+  }
   const near=w.role==='牧人'||w.role==='渔夫'||w.role==='搬运工'
   return h.health-h.discontent*.5+(w.traits.includes('守夜人')?24:0)+
     (w.traits.includes('健步')?16:0)+(w.traits.includes('热心肠')?8:0)+
@@ -49,7 +57,8 @@ function roster(v:Village){
     return !h.away&&h.health>=35
   }).sort((a,b)=>aptitude(v,b)-aptitude(v,a)):[]
   const soldier=candidates[0]?.name??''
-  const defense=Math.min(10,wins+(posts?posts+1:0)+Number(!!soldier))
+  const manned=v.civic?.active?Math.min(posts,v.civic.labor.patrol):posts
+  const defense=Math.min(10,wins+(manned?manned+1:0)+Number(!!soldier))
   return {total,wins,trained,soldier,defense,posts}
 }
 function result(a:Alarm){

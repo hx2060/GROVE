@@ -1,11 +1,20 @@
 import type {Result} from './journal'
-import {annexCount,foodBacklog,supplies} from './inventory'
+import {annexCount,foodBacklog,supplies,valleyCount} from './inventory'
 import {nextParcel,validParcel,type Parcel} from './land-planner'
 import {valleyBuilt,valleyKinds,valleyNames,valleyPlots,valleyStages,wishes,type ValleyKind} from './valley'
 import type {Village} from './village'
+import {cropYield,flourTrip} from './affinity10'
+import {plannedLength,walkLength} from './paths10'
 
-type Signal=ValleyKind|'waterBacklog'
-const kindFor=(s:Signal):ValleyKind=>s==='waterBacklog'?'cistern':s
+export type Signal=ValleyKind|'waterBacklog'|'housing'|'foodReserve'|'waterReserve'|'winterCrop'|'flourRoad'|'depotWatch'
+export const kindFor=(s:Signal):ValleyKind=>{
+  if(s==='waterBacklog'||s==='waterReserve')return 'cistern'
+  if(s==='foodReserve')return 'granary'
+  if(s==='winterCrop')return 'garden'
+  if(s==='flourRoad')return 'mill'
+  if(s==='depotWatch')return 'guard'
+  return s==='housing'?'lodge':s
+}
 export type ExtensionLot=Parcel & {
   kind:ValleyKind,phase:number,signal:Signal,reason:string,hits:number,
   // Successful journal dates, independent of animation time or the calendar.
@@ -19,13 +28,15 @@ function current(v:Village){
   const last=v.expansion.lots.at(-1)
   return last&&last.phase<4?last:undefined
 }
-const pressure:Record<Signal,string>={
-  cistern:'饮水不足两日',garden:'口粮不足两日',mill:'有谷待磨且口粮不足',
+export const pressure:Record<Signal,string>={
+  winterCrop:'果蔬鲜鱼偏少，入冬后本地产量难以供餐',flourRoad:'烤坊运粉绕远，可就近设磨坊',depotWatch:'沿线交货频繁，仓库还没有哨塔',
+  foodReserve:'粮仓放不下七天储备、当日口粮和在途农货',waterReserve:'水仓放不下七天储备、当日饮水和在途清水',
+  housing:'床位已满且持续缺工',cistern:'饮水不足两日',garden:'口粮不足两日',mill:'有谷待磨且口粮不足',
   granary:'粮仓将满、货车积压',market:'余粮滞运、工具紧缺',
   clinic:'村民带伤',lodge:'村民不满或离村',guard:'失窃后需要巡防',waterBacklog:'水仓将满、水车积压'
 }
-const reason=(signal:Signal,hits:number)=>'近五次结算中有 '+hits+' 次'+pressure[signal]
-const urgency:Record<Signal,number>={cistern:90,garden:80,mill:77,clinic:73,lodge:65,guard:63,granary:57,market:51,waterBacklog:47}
+export const reason=(signal:Signal,hits:number)=>'近五次结算中有 '+hits+' 次'+pressure[signal]
+const urgency:Record<Signal,number>={winterCrop:69,flourRoad:63,depotWatch:62,foodReserve:55,waterReserve:55,housing:82,cistern:90,garden:80,mill:77,clinic:73,lodge:65,guard:63,granary:57,market:51,waterBacklog:47}
 
 // Take a reading BEFORE the meal. A full cart can be unloaded as soon as
 // someone eats, so looking only at the post-meal stock conceals congestion.
@@ -39,32 +50,73 @@ export function observeExpansion(v:Village):Signal[]{
   // Reserve one meal plus a week of consumption and room for current cargo.
   // Once that fits, a full store is healthy. A new cistern itself produces
   // water, so fullness alone would otherwise trigger a new one forever.
-  const waterNeed=8*n+waterQueue,foodNeed=8*n+14*markets+foodQueue
+  const active=v.civic?.active
+  const waterNeed=8*n+waterQueue,foodNeed=8*n+(active?0:14*markets)+foodQueue
   const kinds:Signal[]=[]
+  // More empty workshops cannot solve a staffing problem. Fill vacant
+  // beds and move existing hands before clearing another patch of forest.
+  if(active&&v.civic.shortage>=2){
+    if(v.civic.labor.beds<=people.length)kinds.push('housing')
+    return kinds
+  }
   if(water<2*n)kinds.push('cistern')
   else if(water>=waterCap*.9&&waterQueue>waterCap-water&&waterCap<waterNeed)kinds.push('waterBacklog')
   if(food<2*n){
     kinds.push('garden')
-    if(v.life.stock.grain)kinds.push('mill')
+    if(v.life.stock.grain&&(!active||!valleyCount(v,'mill')))kinds.push('mill')
   }
   if(people.some(p=>p.health<80))kinds.push('clinic')
   if(people.some(p=>p.discontent>=40||p.away))kinds.push('lodge')
   if(alarm?.stolen&&v.watch.lastDay-alarm.day<=3)kinds.push('guard')
   if(foodBacklog(v)){
     if(food>=foodCap*.9&&foodCap<foodNeed)kinds.push('granary')
-    if(food>=3*n+2&&v.pantry.tools<3&&markets<n-v.pantry.tools)kinds.push('market')
+    if(food>=3*n+2&&v.pantry.tools<3&&(active?!valleyCount(v,'market'):markets<n-v.pantry.tools))kinds.push('market')
+  }
+  if(active){
+    // A viable reserve needs a steady supply as well as storage. These
+    // targets depend on residents and cargo. Building a warehouse does
+    // not itself increase the desired reserve.
+    // The fields and 2 fish make up the local winter supply. Cargo
+    // and occasional orchard harvests are left out of this forecast.
+    const winter=cropYield(1,true)+cropYield(2,true)+cropYield(5,true)+2+
+      cropYield(11,true)*valleyCount(v,'garden')
+    if(n>winter&&v.life.stock.fruit+v.life.stock.fish<n/2&&!kinds.includes('garden'))kinds.push('winterCrop')
+    if(!valleyCount(v,'guard')&&v.districts.reduce((sum,d)=>sum+d.trips,0)>=n&&!kinds.includes('guard'))kinds.push('depotWatch')
+    const flour=v.coop.batches>0&&flourTrip(v,(a,b)=>walkLength(v,a,b))
+    if(flour&&!kinds.includes('mill')){
+      const mill=nextParcel(v,'mill')
+      if(mill&&plannedLength(v,mill,flour.to)<=flour.distance-80)kinds.push('flourRoad')
+    }
+    if(food>=3*n&&foodCap<foodNeed&&!kinds.includes('granary'))kinds.push('foodReserve')
+    if(water>=2*n&&waterCap<waterNeed&&!kinds.includes('waterBacklog'))kinds.push('waterReserve')
   }
   return kinds
 }
-function proposals(v:Village){
-  const {recent}=v.expansion,wish=wishes[v.valley.wish??0]
+function proposals(v:Village,recent=v.expansion.recent){
+  const wish=wishes[v.valley.wish??0]
   return (recent.at(-1)??[]).map(signal=>{
     const kind=kindFor(signal)
     const hits=recent.filter(day=>day.includes(signal)).length
     const bonus=wish.kinds.some(k=>k===kind)?13:0
-    const score=urgency[signal]+bonus+hits*5-annexCount(v,kind)*12
+    let gap=0
+    if(v.civic?.active&&(signal==='foodReserve'||signal==='waterReserve')){
+      const {foodCap,waterCap}=supplies(v)
+      gap=Math.max(0,8*v.team.length-(signal==='foodReserve'?foodCap:waterCap))*.55
+    }
+    const score=urgency[signal]+bonus+gap+hits*5-annexCount(v,kind)*12
     return {kind,signal,hits,score}
   }).sort((a,b)=>b.score-a.score)
+}
+// A preview is side-effect free. Only the daily settlement may commit it
+// after a builder has actually reached the site with the required supplies.
+export function expansionProposal(v:Village,needs:Signal[]):ExtensionLot|undefined{
+  if(!ready(v)||current(v))return
+  const recent=[...v.expansion.recent.slice(-4),needs]
+  const offer=proposals(v,recent).find(p=>p.hits>=3)
+  if(!offer)return
+  const {kind,signal,hits}=offer,parcel=nextParcel(v,kind),turn=v.frontier.grants
+  if(!parcel)return
+  return {...parcel,kind,signal,phase:1,reason:reason(signal,hits),hits,start:turn,turn}
 }
 function announce(v:Village,lot:ExtensionLot){
   const {kind,phase,reason}=lot
@@ -111,16 +163,18 @@ export function expansionStatus(v:Village):string{
   return '供需平稳 · 保留林地'
 }
 
+// Used exclusively by the v9 decoder. V10 has a separate chronology check.
 export function validExpansion(v:Village){
+  const known=(k:Signal)=>k==='waterBacklog'||valleyKinds.some(kind=>kind===k)
   const s=v.expansion,grants=v.frontier.grants
   if(!s||!Array.isArray(s.lots)||!Array.isArray(s.recent)||typeof s.blocked!=='boolean'||
     s.lots.length>Math.ceil(grants/4)||s.recent.length>5||
     !s.recent.every(day=>Array.isArray(day)&&day.length<=valleyKinds.length&&
-      day.every(k=>k==='waterBacklog'||valleyKinds.includes(k))&&new Set(day).size===day.length))return false
+      day.every(known)&&new Set(day).size===day.length))return false
   if(!ready(v))return !s.lots.length&&!s.recent.length&&!s.blocked
   let previous=0,daysNeeded=s.recent.length
   for(const [i,l] of s.lots.entries()){
-    if(!l||!valleyKinds.includes(l.kind)||kindFor(l.signal)!==l.kind||!Number.isSafeInteger(l.hits)||l.hits<3||l.hits>5||
+    if(!l||!valleyKinds.includes(l.kind)||!known(l.signal)||kindFor(l.signal)!==l.kind||!Number.isSafeInteger(l.hits)||l.hits<3||l.hits>5||
       l.reason!==reason(l.signal,l.hits)||!Number.isSafeInteger(l.phase)||l.phase<1||l.phase>4||
       !Number.isSafeInteger(l.start)||l.start<=previous||l.start+v.valley.days-grants<valleyPlots.length*4||
       l.turn!==l.start+l.phase-1||l.turn>grants||

@@ -3,14 +3,15 @@ import {plots,designs} from './growth'
 import type {Village} from './village'
 import {valleyNames} from './facilities'
 
-export type XY={x:number,y:number}
+import {corridor} from './corridors'
+import {dist,type XY} from './geometry10'
+export {dist,type XY} from './geometry10'
 export const width=4096,height=4096
 export const lands=['常青森林','赤金沙漠','霜白雪原','紫晶矿山']
 export const outposts=['护林站','绿洲驿站','雪林猎屋','晶石矿洞']
-export const yields=['日采 2 份鲜果，运抵入库','日取 4 份水，运抵入库','每日冰钓 2 份鲜鱼，运抵入库','每 3 天产 6 份矿石，运抵修补工具']
+export const yields=['驻守每班采 2 份鲜果，运抵入库','驻守每班取 4 份水，运抵入库','驻守每班冰钓 2 份鲜鱼，运抵入库','每 3 天轮班开采 6 份矿石，运抵后可冶炼、制工具']
 export const outpostKinds=['grove','oasis','hut','mine']
 export const steps=['踏勘插旗','清林修路','搭起梁架','落成启用']
-export const dist=(a:XY,b:XY)=>Math.hypot(a.x-b.x,a.y-b.y)
 const sq=(n:number)=>n*n
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n))
 export function geography(seed:number){
@@ -70,13 +71,61 @@ export function geography(seed:number){
     if(!best)throw Error('Unreachable outpost on map '+seed)
     return best
   })
-  // Every door keeps its original grid address. Small offsets sit INSIDE
-  // the plot. A bend in the river never changes the slope of a street.
-  const positions:number[][]=[
-    [-1,0],[0,-1],[-1,-1],[2,0],[3,-1],[1,-1],[2,1],[1,0],[-1,2],[0,2],[1,2],
-    [-2,-1],[-2,0],[2,-1],[3,0],[3,1],[3,2],[-2,1],[0,1],[-1,1],[1,1],[-2,2],[2,2]]
-  for(const [a,b] of [[2,5],[8,10],[11,12],[13,22],[14,16],[15,17],[18,19],[21,17]]){
-    if(r.next()>.5)[positions[a],positions[b]]=[positions[b],positions[a]]
+  // Grow three pairs of courts around the bridge. A protected pocket of
+  // woodland remains on each bank, so even a fully built village keeps trees.
+  const layout=new SeededRng(hashSeed(seed+'/river-wards/10'))
+  const yardSide=layout.pick([-1,1])
+  const groves=[{col:layout.pick([-2,-1,0]),row:yardSide},{col:3,row:layout.pick([-1,1])}]
+  const cells:{col:number,row:number}[]=[]
+  const anchors=(col:number,row:number)=>cells.some(p=>p.col===col&&p.row===row)
+  for(let col=-2;col<=3;col++)for(const row of [-1,0,1]){
+    if(!groves.some(p=>p.row===row&&p.col===col))cells.push({col,row})
+  }
+  // A seed chooses where each end of a street continues into another court.
+  // Fill an adjacent corner before advancing to the next row.
+  const weight=[layout.pick([-1,1]),layout.pick([-1,1]),layout.pick([-1,1])]
+  const rim=Array.from({length:6},(_,c)=>[-2,2].map(row=>({col:c-2,row,tie:layout.next()}))).flat()
+  while(cells.length<24){
+    let best=-Infinity,index=-1
+    for(const [i,{col,row,tie}] of rim.entries()){
+      const sibling=col%2===0?col+1:col-1
+      const neighbor=anchors(sibling,row)
+      if(!neighbor&&!anchors(col,row/2))continue
+      const sideWeight=weight[Math.floor(col/2)+1]===Math.sign(row)
+      const score=tie+Number(neighbor)*.38+Number(sideWeight)*.55
+      if(score>best){best=score;index=i}
+    }
+    const {col,row}=rim.splice(index,1)[0]
+    cells.push({col,row})
+  }
+  const positions:number[][]=[]
+  // The seven town trades can move between courtyards on their bank.
+  // Keep the crossing, pier and fish market adjacent to water.
+  function claim(id:number,rank:(col:number,row:number)=>number){
+    const rolls=cells.map(p=>rank(p.col,p.row)+layout.next())
+    const index=rolls.indexOf(Math.max(...rolls))
+    const {col,row}=cells.splice(index,1)[0]
+    positions[id]=[col,row]
+  }
+  const exact=(x:number,y:number)=>(col:number,row:number)=>col===x&&row===y?5:0
+  cells.splice(cells.findIndex(p=>p.col===0&&p.row===0),1)
+  claim(3,exact(2,0))
+  claim(7,exact(1,0))
+  claim(6,(col,row)=>col===2&&Math.abs(row)===1?5:0)
+  claim(4,(col,row)=>col===3?5-Math.abs(row)*.42:0)
+  claim(1,(col,row)=>col===1&&Math.abs(row)===1?5:0)
+  claim(0,(col,row)=>col<=0&&Math.abs(col)+Math.abs(row)===1?5:0)
+  const near=(id:number,col:number,row:number)=>Math.hypot(col-positions[id][0],row-positions[id][1])
+  claim(2,(col,row)=>col<2?6-near(1,col,row)*.7:0)
+  claim(5,(col,row)=>col<2?6-near(1,col,row)*.23+Math.abs(col)*.22:0)
+  const around=layout.pick([-1,1])
+  claim(8,(col,row)=>col<2?5+around*row*.5:0)
+  claim(9,(col,row)=>col<2?6-near(8,col,row)*.56:0)
+  claim(10,(col,row)=>col<2?6-Math.min(near(8,col,row),near(9,col,row))*.56:0)
+  // The remaining 12 sites draw from the district's existing use catalogue.
+  for(const id of [2,3,8,9,0,1,4,5,6,7,10,11]){
+    const waterside=[2,3,8,9].includes(id)
+    claim(plots.length+id,col=>waterside&&[1,2].includes(col)?.95:0)
   }
   const lane=(row:number,_x:number)=>hub.y+row*110+51
   const column=(col:number)=>hub.x+side*(col*108+(col>=2?36:0))
@@ -95,11 +144,11 @@ export function geography(seed:number){
     const x=column(col)+sign*90
     return {x,y:lane(0,x)}
   }
-  const gatesAround=[bank(1),{x:hub.x-side*54,y:hub.y+322},bank(-1),{x:hub.x-side*54,y:hub.y-218}]
+  const gatesAround=[bank(1),{x:hub.x-side*54,y:hub.y+322},bank(-1),{x:hub.x-side*54,y:hub.y-322}]
   const rotations=gatesAround.map((_,offset)=>stations.map((_,i)=>gatesAround[(i+offset)%4]))
   const travel=(gates:XY[])=>gates.reduce((sum,p,i)=>sum+dist(p,stations[i]),0)
   const gates=rotations.sort((a,b)=>travel(a)-travel(b))[0]
-  return {width,height,hub,center,side,seed,stations,gates,lots,biome,shore,lane,column,river,lakes,parcel}
+  return {width,height,hub,center,side,seed,stations,gates,lots,biome,shore,lane,column,river,lakes,parcel,groves}
 }
 export type Region=ReturnType<typeof geography>
 let cache:Region|undefined
@@ -127,9 +176,16 @@ export function nextStation(v:Village){
   const g=region(v.seed)
   const costs=[grain+fruit+fish<n?150:grain+fruit+fish<2*n?77:34,water<n?165:water<2*n?90:32,
     fish<3?48:25,v.pantry.tools===0&&v.has('hill')?66:32]
-  const score=(i:number)=>costs[i]+stage(v,i)*31-dist(g.hub,g.stations[i])/35+(v.frontier.target===i?48:0)
-  return [0,1,2,3].filter(i=>stage(v,i)<4).sort((a,b)=>score(b)-score(a))[0]??-1
+  if(v.civic?.active){
+    if(v.owns('forge')&&v.civic.ore<2)costs[3]+=45
+    if(v.civic.shortage)for(let i=0;i<4;i++)if(!stage(v,i))costs[i]-=18
+  }
+  const travel=(i:number)=>v.civic?.active?corridor(g,i).length:dist(g.hub,g.stations[i])
+  const score=(i:number)=>costs[i]+stage(v,i)*31-travel(i)/35+(v.frontier.target===i?48:0)
+  return [0,1,2,3].filter(i=>stage(v,i)<4&&(!v.civic?.active||v.connected||onHomeBank(g,g.gates[i]))).sort((a,b)=>score(b)-score(a))[0]??-1
 }
+export const onHomeBank=(g:Region,p:XY)=>(p.x-g.hub.x)*g.side<175
+export const landing=(g:Region)=>({x:g.hub.x+g.side*135,y:g.lane(0,g.hub.x)-17})
 export const streakDays=[3,7,14,28]
 export const streakGifts=['樱树扎根','石泉花篱','花灯长街','村庄庆典']
 export const giftTier=(v:Village)=>streakDays.filter(n=>n<=v.frontier.best).length
@@ -140,6 +196,7 @@ export function explore(v:Village,day:number){
   f.lastSuccess=day
   if(++v.frontier.grants%3!==0||v.frontier.order.length>=16)return
   const i=nextStation(v)
+  if(i<0)return
   v.frontier.order.push(i)
   if(stage(v,i)===4&&v.frontier.target===i)v.frontier.target=-1
 }
@@ -152,7 +209,8 @@ export function settlements(v:Village,g=region(v.seed)){
   const list:Hamlet[]=[{...g.hub,id:-1,name:giftTier(v)?'樱树广场':'林间营地',kind:'camp',phase:4,variant:v.seed%4}]
   for(const d of [...v.built,...(v.site?[v.site]:[])]){
     const id=plots.indexOf(d.plot)
-    list.push({...g.lots[id],id,kind:d.design,name:designs[d.design].name,phase:'stage'in d?
+    const p=v.civic?.active&&d.plot==='crossing'&&!v.connected?landing(g):g.lots[id]
+    list.push({...p,id,kind:d.design,name:designs[d.design].name,phase:'stage'in d?
       [1,1,2,2,3,4][Number(d.stage)]:4,variant:(v.seed+id)%4})
   }
   for(const l of v.valley.lots){

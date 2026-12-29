@@ -62,3 +62,23 @@ footer{color:#697a62;font-size:12px;padding:18px 4px 28px}
 @media(max-width:980px){.layout{grid-template-columns:1fr}.layout>div:nth-child(2){grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
 @media(max-width:700px){#lots{grid-template-columns:repeat(3,minmax(0,1fr))}.lot{gap:2px;padding:6px 4px}section{padding:12px}.layout{gap:12px}header{padding:12px 0}h1{font-size:22px}button{padding:8px 10px}.buttons{gap:6px}}
 @media(max-width:360px){.lot b{font-size:11px}#lots{gap:6px;padding:8px}button{font-size:12px}}
+
+#rewards{color:#875220;font-weight:600}
+#excellent{background:#f6df9e;color:#67440f}
+#excellent:hover{background:#eed284}
+#today .rules{flex-basis:100%;margin:0;border-top:1px solid #eae4cb;padding-top:8px}
+#today .rules,#wages,#pantry,#backlog{font-size:13px}
+#tracing{color:#9f4726;font-weight:600}
+#tracing:empty{display:none}
+#orders{display:grid;gap:5px;margin-top:10px;max-height:27rem;overflow:auto}
+#orders button{display:grid;grid-template-columns:4.5em 7em 1fr 4.5em;align-items:center;gap:6px;text-align:left}
+#orders span:last-child{text-align:right}
+#orders span:nth-child(2),#orders span:last-child{font-size:12px;font-weight:400}
+@media(max-width:470px){
+  #orders button{grid-template-columns:1fr 1fr;padding:8px;gap:2px;font-size:12px}
+  #orders span:nth-child(2){text-align:right}
+  #orders span:nth-child(3){grid-column:1 / -1}
+  #orders span:last-child{text-align:left}
+  #people{font-size:12px}
+}
+
